@@ -1,0 +1,25 @@
+def analyze_numbers(numbers):
+    """Calculate basic statistics for a list of numbers."""
+
+    if not numbers:
+        return None
+
+    result = {
+        "count": len(numbers),
+        "sum": sum(numbers),
+        "average": sum(numbers) / len(numbers),
+        "maximum": max(numbers),
+        "minimum": min(numbers)
+    }
+
+    return result
+
+
+if __name__ == "__main__":
+    data = [12, 18, 25, 30, 15]
+
+    stats = analyze_numbers(data)
+
+    print("Data Analysis Results")
+    for key, value in stats.items():
+        print(f"{key}: {value}")
