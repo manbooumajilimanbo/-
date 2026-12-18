@@ -24,6 +24,7 @@ public class MeetingTopic{
 
 public class MeetingNotes{
  public string Title="",Overview="";
+ public bool Draft;
  public List<MeetingTopic> Topics=new List<MeetingTopic>();
  public List<MeetingSection> Chapters=new List<MeetingSection>();
  public List<int> Decisions=new List<int>(),Actions=new List<int>(),Superseded=new List<int>();
@@ -109,18 +110,28 @@ public class MeetingNotes{
  internal static MeetingNotes Read(string json,IList<MeetingPoint> points){
   var fields=Local.Json().Deserialize<D>(json);
   object value;
-  if(fields==null||!new[]{"topics","decisions","actions","superseded"}.All(
+  if(fields==null||!new[]{"topics","decisions","actions","chapters"}.Any(
    key=>fields.TryGetValue(key,out value)&&value is System.Collections.IList))
    throw new FormatException("纪要缺少栏目。");
   var notes=Local.Json().Deserialize<MeetingNotes>(json);
-  if(notes==null||notes.Topics==null||notes.Decisions==null||notes.Actions==null||notes.Superseded==null)
-   throw new FormatException("纪要缺少栏目。");
+  if(notes==null)throw new FormatException("纪要缺少栏目。");
+  notes.Draft=false;
+  return Organize(notes,points);
+ }
+
+ internal static MeetingNotes FromSavedPoints(IList<MeetingPoint> points){
+  return Organize(new MeetingNotes{
+   Draft=true,Overview="已按保存的要点整理初稿。涉及时序修正的决策和任务，请结合原文复核。"
+  },points);
+ }
+
+ static MeetingNotes Organize(MeetingNotes notes,IList<MeetingPoint> points){
   var redact=Anonymizer(points);
   var byId=points.ToDictionary(p=>p.Id);
-  var superseded=new HashSet<int>(notes.Superseded.Where(byId.ContainsKey));
+  var superseded=new HashSet<int>((notes.Superseded??new List<int>()).Where(byId.ContainsKey));
   var used=new HashSet<int>();
   var topics=new List<MeetingTopic>();
-  foreach(var topic in notes.Topics.Where(t=>t!=null&&OneLine(t.Title)!=""&&t.Sections!=null)){
+  foreach(var topic in (notes.Topics??new List<MeetingTopic>()).Where(t=>t!=null&&OneLine(t.Title)!=""&&t.Sections!=null)){
    var ordered=new MeetingTopic{Title=Heading(redact(topic.Title))};
    foreach(var section in topic.Sections.Where(s=>s!=null&&OneLine(s.Title)!=""&&s.Ids!=null)){
     var ids=section.Ids.Where(id=>byId.ContainsKey(id)&&!superseded.Contains(id)&&used.Add(id)).ToList();
@@ -143,8 +154,8 @@ public class MeetingNotes{
   if(!HasSubject(notes.Title))notes.Title=topics[0].Title;
   notes.Overview=OneLine(redact(notes.Overview));
   notes.Topics=topics;
-  notes.Decisions=notes.Decisions.Where(id=>byId.ContainsKey(id)&&!superseded.Contains(id)&&byId[id].Kind=="决议").Distinct().ToList();
-  notes.Actions=notes.Actions.Where(id=>byId.ContainsKey(id)&&!superseded.Contains(id)&&byId[id].Kind=="任务").Distinct().ToList();
+  notes.Decisions=(notes.Decisions??new List<int>()).Where(id=>byId.ContainsKey(id)&&!superseded.Contains(id)&&byId[id].Kind=="决议").Distinct().ToList();
+  notes.Actions=(notes.Actions??new List<int>()).Where(id=>byId.ContainsKey(id)&&!superseded.Contains(id)&&byId[id].Kind=="任务").Distinct().ToList();
   notes.Chapters=(notes.Chapters??new List<MeetingSection>()).Where(c=>c!=null&&c.Ids!=null)
    .Select(c=>new MeetingSection{
     Title=Heading(redact(c.Title)),Summary=OneLine(redact(c.Summary)),
@@ -170,7 +181,7 @@ public class MeetingNotes{
   var byId=points.ToDictionary(p=>p.Id);
   var redact=detailed?(Func<string,string>)(value=>value):Anonymizer(points);
   var text=new StringBuilder();
-  if(!detailed&&Overview!="")text.AppendLine("## 会议概述").AppendLine(Display(redact(Overview))).AppendLine();
+  if(!detailed&&Overview!="")text.AppendLine(Draft?"## 初稿 · 待复核":"## 会议概述").AppendLine(Display(redact(Overview))).AppendLine();
   if(!detailed&&Chapters.Count>0){
    text.AppendLine("## 智能摘要");
    foreach(var chapter in Chapters){
@@ -207,7 +218,10 @@ public class MeetingNotes{
     }
     foreach(int id in section.Ids.Where(id=>detailed||!featured.Contains(id))){
      var point=byId[id];
-     text.AppendLine("- "+(detailed?"**要点 "+id+" · "+point.Kind+"**　":"")+redact(Statement(point)));
+     var label=detailed?"**要点 "+id+" · "+point.Kind+"**　":"";
+     if(!detailed&&Draft)
+      label="【"+(point.Kind=="决议"?"决策候选":point.Kind=="任务"?"任务候选":point.Kind)+"】";
+     text.AppendLine("- "+label+redact(Statement(point)));
      if(detailed)text.AppendLine("  - 原文：“"+Display(point.Evidence)+"”");
     }
    }

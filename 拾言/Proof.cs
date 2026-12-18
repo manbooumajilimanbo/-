@@ -14,7 +14,7 @@ using System.Text;
 namespace Shiyan {
 partial class Studio{
  class Fake:HttpMessageHandler{
- public int Chats;
+ public int Chats,MalformedNotes;
  protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage m,CancellationToken ct){
  if(m.RequestUri.Host!="api.deepseek.com")throw new Exception("host");
  string json;
@@ -31,7 +31,12 @@ partial class Studio{
  "{\"topic\":\"展览\",\"kind\":\"建议\",\"text\":\"可以做海报。\",\"evidence\":\"可以做海报。\"}]}",
  "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"summary\":\"可以考虑制作海报。\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[],\"chapters\":[{\"title\":\"报名安排\",\"summary\":\"小林周三前发布报名表。\",\"ids\":[2]},{\"title\":\"确定展览\",\"summary\":\"会议通过花艺展览。\",\"ids\":[1]}]}",
  "|项目|说明|\n|---|---|\n|主题|花艺|",
- "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};var t=values[Chats++];
+ "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};
+ string t;
+ if(Chats==2&&MalformedNotes>0){
+  t=--MalformedNotes==1?"{}":"{\"topics\":{}}";
+  if(MalformedNotes==0)Chats++;
+ }else t=values[Chats++];
  json=Local.Json().Serialize(new{choices=new[]{new{finish_reason="stop",message=new{content=t}}}});
  }
  return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(json,Encoding.UTF8,"application/json")};
@@ -81,6 +86,15 @@ partial class Studio{
  var fallback=MeetingNotes.Read("{\"title\":\"会议总结\",\"topics\":[{\"title\":\"议题一\",\"sections\":[{\"title\":\"其他事项\",\"ids\":[1]}]}],\"decisions\":[],\"actions\":[],\"superseded\":[]}",saved.MeetingPoints);
  if(fallback.Title!="展览"||fallback.Topics[0].Sections[0].Title!="举办花艺展览")throw new Exception("fallback headings");
  }
+ var resume=new Job{Original=test.Raw,Raw=test.Raw,Clean=test.Clean};
+ resume.PointBatches.Add(test.MeetingPoints);
+ var bad=new Fake{Chats=2,MalformedNotes=2};
+ using(var api=new Deep(new Prefs{Key="test"},CancellationToken.None,bad))
+ Task.Run(()=>Flow.Run(resume,api,(i,s)=>{},CancellationToken.None)).GetAwaiter().GetResult();
+ var recovered=Local.Read<Job>(Local.Place(resume));
+ if(!recovered.Done||!recovered.Notes.Draft||bad.MalformedNotes!=0||!recovered.Summary.Contains("任务候选")||
+ recovered.Summary.Contains("小林")||!recovered.Points.Contains("小林")||recovered.PointBatches.Count!=0)
+ throw new Exception("resume with malformed meeting notes");
  View(test,false);Page(test,"结构图",test.Summary);Snap("map");Page(test,"表格",test.Tables);Snap("table");
  w.Close();Console.WriteLine("PASS");return 0;
  }

@@ -83,7 +83,10 @@ static class Flow{
   var redact=MeetingNotes.Anonymizer(all);
   var editorial=all.Select(p=>new{p.Id,p.Kind,Topic=redact(p.Topic),Text=redact(p.Text),Scope=redact(p.Scope),Deadline=redact(p.Deadline)});
   var data=redact(job.Brief)+"\n\n要点（按发言顺序）\n"+Local.Json().Serialize(editorial);
-  var notes=await ReadMeetingJson(api,MeetingNotes.OrganizePrompt,data,json=>MeetingNotes.Read(json,all),"纪要结构不完整");
+  var notes=await ReadMeetingJson(api,MeetingNotes.OrganizePrompt,data,json=>MeetingNotes.Read(json,all),"纪要结构不完整",()=>{
+   status(2,"模型返回格式异常，正在用已保存的要点生成初稿");
+   return MeetingNotes.FromSavedPoints(all);
+  });
   job.Points=notes.Render(all,true);
   job.Summary=notes.Render(all,false);
   job.Title=notes.Title;
@@ -93,14 +96,16 @@ static class Flow{
   save();
  }
 
- static async Task<T> ReadMeetingJson<T>(Deep api,string prompt,string input,Func<string,T> read,string error){
+ static async Task<T> ReadMeetingJson<T>(Deep api,string prompt,string input,Func<string,T> read,string error,Func<T> fallback=null){
   for(int attempt=0;attempt<2;attempt++){
-   var response=await api.Chat(prompt,input,true);
+   var request=attempt==0?prompt:prompt+" 上次返回的结构无法读取。严格按给定 JSON 字段输出，列表字段使用数组，编号使用输入中的整数。";
+   var response=await api.Chat(request,input,true);
    try{return read(response);}
    catch(ArgumentException){}
    catch(InvalidOperationException){}
    catch(FormatException){}
   }
+  if(fallback!=null)return fallback();
   throw new IOException(error+"，可以从已保存进度继续。");
  }
 
