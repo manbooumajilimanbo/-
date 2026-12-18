@@ -177,7 +177,7 @@ public class MeetingNotes{
   return (scope==""?"":"【"+scope+"】")+Display(point.Text);
  }
 
- internal string Render(IList<MeetingPoint> points,bool detailed){
+ internal string Render(IList<MeetingPoint> points,bool detailed,Func<MeetingTopic,string> afterTopic=null){
   var byId=points.ToDictionary(p=>p.Id);
   var redact=detailed?(Func<string,string>)(value=>value):Anonymizer(points);
   var text=new StringBuilder();
@@ -208,15 +208,17 @@ public class MeetingNotes{
   var featured=new HashSet<int>(Decisions.Concat(Actions));
   foreach(var topic in Topics){
    var sections=topic.Sections.Where(s=>detailed||s.Ids.Any(id=>!featured.Contains(id))).ToList();
+   bool featuredOnly=sections.Count==0;
+   if(featuredOnly)sections=topic.Sections;
    if(sections.Count==0)continue;
    text.AppendLine("## "+Display(redact(topic.Title)));
    foreach(var section in sections){
     text.AppendLine("### "+Display(redact(section.Title)));
     if(!detailed&&section.Summary!=""){
-     text.AppendLine(Display(redact(section.Summary)));
+     text.AppendLine("- "+Display(redact(section.Summary)));
      continue;
     }
-    foreach(int id in section.Ids.Where(id=>detailed||!featured.Contains(id))){
+    foreach(int id in section.Ids.Where(id=>detailed||featuredOnly||!featured.Contains(id))){
      var point=byId[id];
      var label=detailed?"**要点 "+id+" · "+point.Kind+"**　":"";
      if(!detailed&&Draft)
@@ -225,9 +227,37 @@ public class MeetingNotes{
      if(detailed)text.AppendLine("  - 原文：“"+Display(point.Evidence)+"”");
     }
    }
+   if(afterTopic!=null)text.AppendLine().AppendLine(afterTopic(topic));
    text.AppendLine();
   }
   return text.ToString().Trim();
+ }
+
+ internal List<string[]> TopicRows(MeetingTopic topic,IList<MeetingPoint> points,bool table){
+  var byId=points.ToDictionary(p=>p.Id);
+  var redact=Anonymizer(points);
+  if(!table)return topic.Sections.Take(4).Select(section=>new[]{
+   Display(redact(section.Title)),
+   Display(redact(section.Summary!=""?section.Summary:Statement(byId[section.Ids[0]])))
+  }).ToList();
+  return topic.Sections.SelectMany(section=>section.Ids.Select(id=>byId[id])).Take(5).Select(point=>new[]{
+   Display(redact(point.Scope!=""?point.Scope:point.Kind)),
+   Display(redact(point.Text))+(point.Deadline==""?"":"（期限："+Display(redact(point.Deadline))+"）")
+  }).ToList();
+ }
+
+ internal bool TopicUsesTable(MeetingTopic topic,IList<MeetingPoint> points){
+  var ids=new HashSet<int>(topic.Sections.SelectMany(section=>section.Ids));
+  var subset=points.Where(point=>ids.Contains(point.Id)).ToList();
+  return topic.Sections.Count<2||subset.Any(point=>point.Deadline!="")||
+   subset.Where(point=>point.Scope!="").Select(point=>point.Scope).Distinct().Count()>1;
+ }
+
+ internal string TopicTable(MeetingTopic topic,IList<MeetingPoint> points){
+  var redact=Anonymizer(points);
+  var text=new StringBuilder("### "+Display(redact(topic.Title))+"\n\n| 对象或类别 | 要点 |\n| --- | --- |\n");
+  foreach(var row in TopicRows(topic,points,true))text.AppendLine("| "+row[0]+" | "+row[1]+" |");
+  return text.ToString();
  }
 
  internal IEnumerable<KeyValuePair<string,List<string>>> Highlights(IList<MeetingPoint> points){

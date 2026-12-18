@@ -36,11 +36,15 @@ static class Flow{
  j.Clean=string.Join("\n\n",j.Cleaned);j.Cleaned.Clear();save();}
  if(j.Summary=="")await Summarize(j,api,status,save);
  if(j.Tables==""){
- status(3,"整理结构化表格");
+ status(3,"整理议题图表");
+ if(j.Notes!=null)j.Tables=string.Join("\n",j.Notes.Topics.Select(topic=>j.Notes.TopicTable(topic,j.MeetingPoints)));
+ else{
+
  for(int n=0;n<2;n++){
  var data=await api.Chat("D · 仅依据分层总结识别分工、资源、对比、时间线或知识结构。用 2–6 列标准 Markdown 表格，每行首尾均有竖线，第二行用 |---|---| 分隔，不要代码围栏。至少一表，资料少则用主题与说明两列。单元格中不含换行或竖线。禁止空泛占位。",j.Brief+"\n总结\n"+j.Summary);
  if(Regex.IsMatch(data,@"(?m)^\s*\|\s*:?-{2,}:?\s*\|")){j.Tables=data;break;}}
- if(j.Tables=="")throw new IOException("表格格式不完整。可以继续生成。");save();}
+ if(j.Tables=="")throw new IOException("表格格式不完整。可以继续生成。");}
+ save();}
  if(j.Nodes.Count==0){
  status(4,"筛选图文内容，设计结构图与竖版卡片");
  for(int n=0;n<2;n++){
@@ -113,17 +117,31 @@ static class Flow{
  return Local.Rows(d,key).Select(p=>new[]{Local.Cut(Local.S(p,f1),w1),Local.Cut(Local.S(p,f2),w2)}).Where(p=>p[0]!=""&&p[1]!="").Take(max).ToList();
  }
  public static List<byte[]> Pictures(Job j,string type){
- if(type=="表格")return Visuals.Tables(j.Tables);
  if(type=="结构图")return Visuals.Map(j.MapTitle,j.Nodes);
  return j.Cards.Select((c,i)=>Visuals.Card(j.MapTitle,c[0],c[1],i+1,j.Cards.Count)).ToList();
+ }
+ internal static List<byte[]> TopicPictures(Job job,MeetingTopic topic){
+  if(job.Notes.TopicUsesTable(topic,job.MeetingPoints))
+   return Visuals.Tables(job.Notes.TopicTable(topic,job.MeetingPoints));
+  return Visuals.Map(topic.Title,job.Notes.TopicRows(topic,job.MeetingPoints,false));
  }
  public static string Export(Job j){
  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Regex.Replace(Local.Cut(j.Title,26),@"[\\/:*?""<>|\x00-\x1F]","_").TrimEnd('.',' '));
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
- write("完整报告.md",j.Report());write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("表格.md",j.Tables);write("文章.md",j.Article);write("要点.md",j.Points);write("分层总结.md",j.SummaryDocument());write("热点来源.md",j.News);
- foreach(string type in new[]{"结构图","表格","图文卡"}){
- if(type=="表格"?j.Tables=="":j.Nodes.Count==0)continue;
+ string summary=j.Summary;
+ if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
+  var links=new List<string>();
+  int index=j.Notes.Topics.IndexOf(topic)+1,page=0;
+  foreach(var image in TopicPictures(j,topic)){
+   string name="topic-"+index.ToString("00")+"-"+(++page).ToString("00")+".png";
+   File.WriteAllBytes(Path.Combine(dir,name),image);
+   links.Add("![议题梳理]("+name+")");
+  }
+  return string.Join("\n",links);
+ });
+ write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.Points);write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);
+ if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
  return dir;
  }

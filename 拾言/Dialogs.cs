@@ -32,7 +32,7 @@ partial class Studio{
  CheckBox Check(StackPanel p,string text,bool value){var c=new CheckBox{Content=text,IsChecked=value,Margin=new Thickness(0,11,0,0),Foreground=w.Foreground};p.Children.Add(c);return c;}
  void Config(){
  var p=new StackPanel();var dlg=Modal("DeepSeek 设置",p);
- Caption(p,"五个智能体共用一个 DeepSeek API 密钥。转写、检索和文本生成均通过 DeepSeek 官方接口，按实际用量计费。");
+ Caption(p,"整理流程共用一个 DeepSeek API 密钥。转写、检索和文本生成均通过 DeepSeek 官方接口，按实际用量计费。");
  Caption(p,"API 密钥");
  var key=new PasswordBox{Password=prefs.Key,Height=38,Padding=new Thickness(9,6,9,4),BorderBrush=Paint("#D6E1D9")};p.Children.Add(key);
  var remember=Check(p,"用当前 Windows 帐户加密保存在本机",prefs.Remember);
@@ -55,7 +55,7 @@ partial class Studio{
  void Expand(){var p=new StackPanel();var d=Modal("编辑完整对话",p,820);var edit=Edit(p,Box("Input").Text,(int)Math.Min(SystemParameters.WorkArea.Height-190,560));var bar=Actions(p);Act(bar,"取消").Click+=(s,e)=>d.Close();Act(bar,"完成",true).Click+=(s,e)=>{Box("Input").Text=edit.Text;d.Close();};d.ShowDialog();}
  void Options(){
  var p=new StackPanel();var d=Modal("整理与创作",p,530);
- Caption(p,"每次整理都会生成文稿、要点、分层总结、表格、结构图和竖版图卡。也可加写一篇完整文章。");
+ Caption(p,"每次整理都会生成文稿、要点、带议题图表的分层总结、结构图和竖版图卡。也可加写一篇完整文章。");
  var platform=new ComboBox{ItemsSource=new[]{"对话纪要","微信公众号","小红书图文","深度长文"},SelectedItem=draft.Medium,Height=37,Padding=new Thickness(8)};p.Children.Add(platform);
  var optional=new StackPanel();p.Children.Add(optional);
  var title=Caption(optional,"目标字数");var words=Edit(optional,draft.Target.ToString());
@@ -82,7 +82,7 @@ partial class Studio{
  var tabs=F<WrapPanel>("Tabs");tabs.Children.Clear();
  T("Heading").Text=(demo?"示例   /   ":"")+(job.Title==""?"未完成的整理":job.Title);
  var pages=new Dictionary<string,string>();
- pages.Add("总结",job.Summary);pages.Add("要点",job.Points);pages.Add("表格",job.Tables);
+ pages.Add("总结",job.Summary);pages.Add("要点",job.Points);
  if(job.Nodes.Count>0){
  pages.Add("结构图",job.MapTitle+"\n"+string.Join("\n",job.Nodes.Select(t=>t[0]+"："+t[1]))+"\n\n"+job.Prompt);
  pages.Add("图文卡",string.Join("\n\n",job.Cards.Select(k=>k[0]+"\n"+k[1])));}
@@ -104,29 +104,72 @@ partial class Studio{
  }
  void Page(Job j,string kind,string text){
  selected=kind=="总结"?j.SummaryDocument():text;var r=F<RichTextBox>("Reader");var p=F<StackPanel>("Images");p.Children.Clear();
- bool picture=kind=="表格"||kind=="结构图"||kind=="图文卡";
+ bool picture=kind=="结构图"||kind=="图文卡";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
  foreach(byte[] data in Flow.Pictures(j,kind)){
- var b=new BitmapImage();using(var ms=new MemoryStream(data)){b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=ms;b.DecodePixelWidth=1400;b.EndInit();b.Freeze();}
- p.Children.Add(new Image{Source=b,Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"?480:1500,Margin=new Thickness(0,5,0,10)});}
+ p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"?480:1500,Margin=new Thickness(0,5,0,10)});}
  if(kind=="结构图"&&j.Prompt!="")Caption(p,"绘图提示词   "+j.Prompt);
  if(p.Children.Count==0)Caption(p,text);
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
  }
  var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(16,8,16,15),Foreground=Paint("#29433C")};
- if(kind=="总结"&&j.Notes!=null)AddMeetingHighlights(doc,j);
+ if(kind=="总结"&&j.Notes!=null){
+ AddMeetingHighlights(doc,j);
+ text=j.Notes.Render(j.MeetingPoints,false,topic=>"\u001e"+j.Notes.Topics.IndexOf(topic));
+ }
  foreach(var line in text.Replace("\r","").Split('\n')){
- if(line.Trim()=="")continue;
- var h=Regex.Match(line,@"^#{1,6}\s+");
- var para=new Paragraph{LineHeight=h.Success?31:25,Margin=new Thickness(0,h.Success?11:2,0,4)};
- if(h.Success){para.FontSize=h.Length<=3?19:16;para.FontWeight=FontWeights.Bold;para.Foreground=Paint("#0A6A53");}
- if(Regex.IsMatch(line,@"^\s{2,}[-*]\s+")){
- para.Margin=new Thickness(20,0,0,4);para.FontSize=13;para.Foreground=Paint("#426359");}
- var parts=Regex.Replace(line.Substring(h.Length),@"^\s*[-*]\s+","•   ").Split(new[]{"**"},StringSplitOptions.None);
- for(int i=0;i<parts.Length;i++)para.Inlines.Add(new Run(parts[i]){FontWeight=i%2==1?FontWeights.Bold:para.FontWeight});
- doc.Blocks.Add(para);}
+ int topicIndex;
+ if(kind=="总结"&&j.Notes!=null&&line.StartsWith("\u001e",StringComparison.Ordinal)&&
+ int.TryParse(line.Substring(1),out topicIndex)&&topicIndex>=0&&topicIndex<j.Notes.Topics.Count){
+ AddTopicPictures(doc,j,j.Notes.Topics[topicIndex]);continue;
+ }
+ if(line.Trim()!="")AddReaderLine(doc,line,kind=="总结"||kind=="要点");
+ }
  r.Document=doc;r.ScrollToHome();
+ }
+
+ static BitmapImage ReadPicture(byte[] data){
+ var image=new BitmapImage();
+ using(var stream=new MemoryStream(data)){
+ image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;
+ image.DecodePixelWidth=1400;image.EndInit();image.Freeze();
+ }
+ return image;
+ }
+
+ void AddTopicPictures(FlowDocument document,Job job,MeetingTopic topic){
+ var box=new StackPanel{Margin=new Thickness(0,5,0,3)};
+ string title=topic.Title+(job.Notes.TopicUsesTable(topic,job.MeetingPoints)?"梳理表":"脑图");
+ foreach(var data in Flow.TopicPictures(job,topic))
+ box.Children.Add(new Image{Source=ReadPicture(data),MaxWidth=690,Stretch=Stretch.Uniform,
+ HorizontalAlignment=HorizontalAlignment.Center,ToolTip=title,Margin=new Thickness(0,0,0,5)});
+ if(box.Children.Count==0)return;
+ box.Children.Add(new TextBlock{Text=title,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,
+ Foreground=Paint("#426359"),FontSize=12,Margin=new Thickness(0,1,0,4)});
+ document.Blocks.Add(new BlockUIContainer(box){Margin=new Thickness(12,5,0,14)});
+ }
+
+ void AddReaderLine(FlowDocument document,string line,bool organized){
+ var heading=Regex.Match(line,@"^#{1,6}\s+");
+ var bullet=Regex.Match(line,@"^(\s*)[-*]\s+");
+ string text=line.Substring(Math.Max(heading.Length,bullet.Length));
+ var paragraph=new Paragraph{LineHeight=25,Margin=new Thickness(0,3,0,5)};
+ if(heading.Success){
+ bool major=heading.Length<=3;
+ paragraph.FontSize=major?20:16;paragraph.FontWeight=FontWeights.Bold;
+ paragraph.Foreground=Paint(major?"#153F35":"#285C4E");paragraph.LineHeight=major?32:26;
+ paragraph.Margin=new Thickness(major?0:20,major?19:7,0,major?4:3);
+ if(organized)paragraph.Inlines.Add(new Run(major?"●  ":"○  "){Foreground=Paint(major?"#08755E":"#357F71"),FontSize=major?12:13});
+ }else if(organized&&bullet.Success){
+ bool nested=bullet.Groups[1].Length>0;
+ paragraph.Margin=new Thickness(nested?56:43,2,0,5);paragraph.TextIndent=-13;
+ if(nested){paragraph.FontSize=13;paragraph.LineHeight=22;paragraph.Foreground=Paint("#426359");}
+ paragraph.Inlines.Add(new Run(nested?"·  ":"▪  "){Foreground=Paint("#08755E")});
+ }else if(bullet.Success)paragraph.Inlines.Add(new Run("•   "));
+ var parts=text.Split(new[]{"**"},StringSplitOptions.None);
+ for(int i=0;i<parts.Length;i++)paragraph.Inlines.Add(new Run(parts[i]){FontWeight=i%2==1?FontWeights.Bold:paragraph.FontWeight});
+ document.Blocks.Add(paragraph);
  }
  void AddMeetingHighlights(FlowDocument document,Job job){
  var highlights=job.Notes.Highlights(job.MeetingPoints).ToList();

@@ -125,7 +125,7 @@ partial class Studio{
  void LockRecording(bool locked){foreach(string n in new[]{"New","Example","OpenDemo","Start","Hist"})F<FrameworkElement>(n).IsEnabled=!locked;Show("Count",!locked);}
  void Steps(int step){
  var row=F<UniformGrid>("Stages");row.Children.Clear();
- int i=0;foreach(string title in new[]{"清洗文稿","抽取要点","分层总结","生成表格","设计图文"}){
+ int i=0;foreach(string title in new[]{"清洗文稿","抽取要点","分层总结","议题图表","设计图文"}){
  var active=i==step;var done=i<step;
  var p=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
  p.Children.Add(new Border{Background=Paint(active?"#F8C758":done?"#137860":"#DCEBE2"),Width=24,Height=24,CornerRadius=new CornerRadius(12),Child=new TextBlock{Text=done?"✓":((char)(65+i)).ToString(),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,FontWeight=FontWeights.Bold,Foreground=done?Brushes.White:Paint("#1C583E"),FontSize=12}});
