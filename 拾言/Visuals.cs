@@ -390,6 +390,32 @@ namespace Shiyan
             return result;
         }
 
+        public static byte[] VideoFrame(string title,string scene,string message,string caption,int index,int count)
+        {
+            using (var sheet=new Sheet(720,1280))
+            {
+                sheet.Rect(0,0,720,250,Sea);
+                sheet.Rect(54,51,48,6,Gold,3);
+                sheet.Block(sheet.Wrap(title,32,610,true),54,79,32,43,White,true);
+                for(int i=0;i<count;i++)
+                    sheet.Rect(54+i*48,208,38,6,i==index-1?Gold:Mint,3);
+                sheet.Rect(49,297,622,582,White,26);
+                var heading=sheet.Heading(scene,46,534);
+                sheet.Block(heading,92,347,46,60,Ink,true);
+                int y=386+heading.Length*60;
+                sheet.Rect(92,y,66,6,Green,3);
+                sheet.Block(sheet.Wrap(message,36,528),92,y+42,36,51,Sea);
+                sheet.Rect(0,944,720,336,Sea);
+                var subtitles=sheet.Wrap(caption,33,604,true);
+                int baseline=1098-subtitles.Length*46/2;
+                foreach(var line in subtitles){
+                    sheet.Center(line,360,baseline,33,White,true);
+                    baseline+=46;
+                }
+                return sheet.Save();
+            }
+        }
+
         public static byte[] Card(string category,string title,string body,int index,int count)
         {
             using (var s = new Sheet(1080,1440))

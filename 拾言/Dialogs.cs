@@ -96,12 +96,88 @@ partial class Studio{
  if(first==null)first=btn;
  }
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
+ if(job.Notes!=null&&job.Notes.Topics.Count>0)
+ Act(tabs,"视频").Click+=(s,e)=>VideoDialog(job);
  Act(tabs,"带回编辑").Click+=(s,e)=>{
  if((Box("Input").Text.Length>0||draft.Paths.Count>0)&&Box("Input").Text!=job.Raw&&!Yes("使用这份对话替换编辑框中的草稿？"))return;
  Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
+ void VideoDialog(Job job){
+ if(prefs.Key==""){Config();if(prefs.Key=="")return;}
+ var pane=new StackPanel();
+ var dialog=Modal("生成竖屏视频",pane,650);
+ Caption(pane,"选一个会议议题。脚本和配音使用已配置的 DeepSeek，视频在本机合成。");
+ var topics=new ComboBox{ItemsSource=job.Notes.Topics,DisplayMemberPath="Title",SelectedIndex=0,
+ Height=38,Padding=new Thickness(8)};
+ pane.Children.Add(topics);
+ var preview=Edit(pane,"",280);preview.IsReadOnly=true;preview.Margin=new Thickness(0,10,0,0);
+ var status=Caption(pane,"先生成脚本，再检查每幕画面文字和旁白。");
+ var actions=Actions(pane);
+ var selectEncoder=Act(actions,"选择 FFmpeg");
+ var generate=Act(actions,"生成脚本");
+ var export=Act(actions,"导出 MP4",true);export.IsEnabled=false;
+ var close=Act(actions,"关闭");
+ VideoPlan plan=null;
+ string encoder=Video.FindEncoder();
+ CancellationTokenSource active=null;
+ Action refresh=()=>{
+  bool idle=active==null;
+  topics.IsEnabled=generate.IsEnabled=selectEncoder.IsEnabled=idle;
+  export.IsEnabled=idle&&plan!=null;
+  close.Content=idle?"关闭":"取消处理";
+ };
+ topics.SelectionChanged+=(s,e)=>{
+  plan=null;preview.Clear();export.IsEnabled=false;status.Text="点击「生成脚本」，预览这个议题的视频。";
+ };
+ selectEncoder.Click+=(s,e)=>{
+  var picker=new Microsoft.Win32.OpenFileDialog{Title="选择已安装的 ffmpeg.exe",
+   Filter="FFmpeg 程序|ffmpeg.exe",CheckFileExists=true};
+  if(picker.ShowDialog(dialog)==true){encoder=picker.FileName;status.Text="已选择 FFmpeg。";}
+ };
+ generate.Click+=async(s,e)=>{
+  var topic=topics.SelectedItem as MeetingTopic;
+  if(topic==null||active!=null)return;
+  var cancel=new CancellationTokenSource();active=cancel;refresh();
+  status.Text="正在生成脚本…";
+  try{
+   using(var api=new Deep(prefs,cancel.Token))plan=await Video.Plan(job,topic,api,cancel.Token);
+   preview.Text=plan.Preview();status.Text="脚本已生成。确认内容后可导出有声视频。";
+  }catch(OperationCanceledException){status.Text="已取消。";}
+  catch(Exception error){status.Text=error.Message;}
+  finally{active=null;cancel.Dispose();refresh();}
+ };
+ export.Click+=async(s,e)=>{
+  if(plan==null||active!=null)return;
+  if(!File.Exists(encoder))encoder=Video.FindEncoder();
+  if(encoder==""){
+   status.Text="首次导出需要 FFmpeg。安装后点「选择 FFmpeg」，或重启拾言自动查找。";
+   var answer=MessageBox.Show(dialog,"需要安装 FFmpeg 才能导出 MP4。打开 FFmpeg 下载页？","拾言",MessageBoxButton.YesNo);
+   if(answer==MessageBoxResult.Yes)Process.Start(new ProcessStartInfo("https://ffmpeg.org/download.html#build-windows"){UseShellExecute=true});
+   return;
+  }
+  var output=new Microsoft.Win32.SaveFileDialog{Filter="MP4 视频|*.mp4",DefaultExt=".mp4",
+   FileName=Regex.Replace(plan.Title,@"[\\/:*?""<>|]","_").TrimEnd('.',' '),AddExtension=true,OverwritePrompt=true};
+  if(output.ShowDialog(dialog)!=true)return;
+  var script=plan;var destination=output.FileName;var ffmpeg=encoder;
+  var cancel=new CancellationTokenSource();active=cancel;refresh();
+  status.Text="正在准备配音…";
+  IProgress<string> progress=new Progress<string>(message=>status.Text=message);
+  try{
+   using(var api=new Deep(prefs,cancel.Token))
+   await System.Threading.Tasks.Task.Run(()=>Video.Export(script,ffmpeg,destination,api.Speak,progress.Report,cancel.Token),cancel.Token);
+   status.Text="已导出 "+destination;
+   Notify("视频已保存："+destination);
+  }catch(OperationCanceledException){status.Text="已取消导出。";}
+  catch(Exception error){status.Text=error.Message;}
+  finally{active=null;cancel.Dispose();refresh();}
+ };
+ close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
+ dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
+ dialog.ShowDialog();
+ }
+
  void Page(Job j,string kind,string text){
  bool pointsPage=kind=="要点";
  selected=kind=="总结"?j.SummaryDocument():text;

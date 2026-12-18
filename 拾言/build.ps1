@@ -22,7 +22,7 @@ $references = @(
     "/r:$framework\System.IO.Compression.dll",
     "/r:$framework\System.IO.Compression.FileSystem.dll"
 )
-$sources = @('Core.cs', 'MeetingNotes.cs', 'Flow.cs', 'Audio.cs', 'Visuals.cs', 'Writing.cs', 'Main.cs', 'Dialogs.cs')
+$sources = @('Core.cs', 'MeetingNotes.cs', 'Flow.cs', 'Audio.cs', 'Visuals.cs', 'Video.cs', 'Writing.cs', 'Main.cs', 'Dialogs.cs')
 $app = Join-Path $dist '拾言.exe'
 $icon = Join-Path $PSScriptRoot 'brand.ico'
 & $csc /nologo /target:winexe /platform:anycpu "/out:$app" '/resource:Home.xaml,Home.xaml' '/optimize+' '/codepage:65001' "/win32icon:$icon" @references @sources

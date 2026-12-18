@@ -117,6 +117,25 @@ class Deep : IDisposable{
  }}catch(TaskCanceledException){token.ThrowIfCancellationRequested();throw new IOException("DeepSeek 响应超时，请稍后继续。");}
  catch(HttpRequestException){throw new IOException("无法连接 DeepSeek，请检查网络后重试。");}
  }}}
+ public async Task<byte[]> Speak(string text){
+  var data=Local.Json().Serialize(new{text=text,voice_id="stella",format="pcm",filter_markdown=false});
+  try{
+   using(var body=new StringContent(data,Encoding.UTF8,"application/json"))
+   using(var response=await client.PostAsync("v1/tools/tts",body,token).ConfigureAwait(false)){
+    if(!response.IsSuccessStatusCode){
+     int status=(int)response.StatusCode;
+     string reason=status==401?"请核对 API 密钥。":status==402?"请检查 DeepSeek 余额。":
+      status==403||status==404?"请确认此账号可以使用语音合成。":"请稍后重试。";
+     throw new IOException("DeepSeek 语音合成 · "+status+"  "+reason);
+    }
+    var type=response.Content.Headers.ContentType;
+    if(type!=null&&type.MediaType.IndexOf("json",StringComparison.OrdinalIgnoreCase)>=0)
+     throw new IOException("语音接口没有返回音频。");
+    return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+   }
+  }catch(TaskCanceledException){token.ThrowIfCancellationRequested();throw new IOException("语音合成超时，请稍后重试。");}
+  catch(HttpRequestException){throw new IOException("无法连接语音合成服务，请检查网络后重试。");}
+ }
  public async Task Test(){
  var list=await Call("models",null);var names=Local.Rows(list,"data").Select(x=>Local.S(x,"id")).ToList();
  if(names.Count==0)throw new IOException("未能取得模型列表。");

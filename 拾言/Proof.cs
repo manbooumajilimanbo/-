@@ -18,6 +18,12 @@ partial class Studio{
  protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage m,CancellationToken ct){
  if(m.RequestUri.Host!="api.deepseek.com")throw new Exception("host");
  string json;
+ if(m.RequestUri.AbsolutePath.EndsWith("/tools/tts",StringComparison.Ordinal)){
+ var payload=await m.Content.ReadAsStringAsync();
+ if(!payload.Contains("pcm")||!payload.Contains("测试配音"))throw new Exception("tts request");
+ var content=new ByteArrayContent(new byte[24000]);content.Headers.ContentType=new System.Net.Http.Headers.MediaTypeHeaderValue("audio/pcm");
+ return new HttpResponseMessage(HttpStatusCode.OK){Content=content};
+ }
  if(m.RequestUri.AbsolutePath.Contains("tools/search"))json=Local.Json().Serialize(new{results=new[]{new{title="测试",url="https://example.org",summary="测试新闻"}}});
  else if(m.RequestUri.AbsolutePath.Contains("tools/asr")){
  if(!(m.Content is MultipartFormDataContent))throw new Exception("asr");json="{\"text\":\"用户录音。\"}";}
@@ -72,6 +78,12 @@ partial class Studio{
  var test=new Job{Original="仅供原始文稿 [00:05] 会议通过花艺展览。小林：我周三前发报名表。可以做海报。",Paths=new List<string>{sample},Search=true,Query="花艺"};
  var fake=new Fake();using(var api=new Deep(new Prefs{Key="test"},CancellationToken.None,fake)){
  Task.Run(()=>Flow.Run(test,api,(i,s)=>Console.WriteLine(i),CancellationToken.None)).GetAwaiter().GetResult();
+ if(api.Speak("测试配音").GetAwaiter().GetResult().Length!=24000)throw new Exception("tts audio");
+ var script=Video.Parse("{\"title\":\"展览安排\",\"scenes\":["+
+ "{\"title\":\"开头\",\"visual\":\"展览\",\"captions\":[\"本次讨论花艺展览。\"]},"+
+ "{\"title\":\"安排\",\"visual\":\"报名\",\"captions\":[\"周三前发布报名表。\"]},"+
+ "{\"title\":\"结尾\",\"visual\":\"准备\",\"captions\":[\"继续准备展览。\"]}]}",value=>value??"");
+ if(!script.Preview().Contains("周三前")||Video.Duration(Video.FramesFor(24000))!="0.64")throw new Exception("video timing");
  var saved=Local.Read<Job>(Local.Place(test));
  if(fake.Chats!=4||!test.Raw.Contains("用户录音")||!test.News.Contains("example.org")||!saved.Done)throw new Exception("integration");
  if(saved.Title!="花艺展览筹备会"||!saved.SummaryDocument().StartsWith("# 花艺展览筹备会\n")||
