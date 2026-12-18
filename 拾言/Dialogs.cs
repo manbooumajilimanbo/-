@@ -103,7 +103,10 @@ partial class Studio{
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
  void Page(Job j,string kind,string text){
- selected=kind=="总结"?j.SummaryDocument():text;var r=F<RichTextBox>("Reader");var p=F<StackPanel>("Images");p.Children.Clear();
+ bool pointsPage=kind=="要点";
+ selected=kind=="总结"?j.SummaryDocument():text;
+ var r=F<RichTextBox>("Reader");r.IsDocumentEnabled=pointsPage;
+ var p=F<StackPanel>("Images");p.Children.Clear();
  bool picture=kind=="结构图"||kind=="图文卡";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
@@ -114,6 +117,11 @@ partial class Studio{
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
  }
  var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(16,8,16,15),Foreground=Paint("#29433C")};
+ if(pointsPage){
+ AddPointsPage(doc,j);
+ r.Document=doc;r.ScrollToHome();return;
+ }
+ if(kind=="总结")text=Job.ClearPointReferences(text);
  if(kind=="总结"&&j.Notes!=null){
  AddMeetingHighlights(doc,j);
  text=j.Notes.Render(j.MeetingPoints,false,topic=>"\u001e"+j.Notes.Topics.IndexOf(topic));
@@ -124,9 +132,26 @@ partial class Studio{
  int.TryParse(line.Substring(1),out topicIndex)&&topicIndex>=0&&topicIndex<j.Notes.Topics.Count){
  AddTopicPictures(doc,j,j.Notes.Topics[topicIndex]);continue;
  }
- if(line.Trim()!="")AddReaderLine(doc,line,kind=="总结"||kind=="要点");
+ if(line.Trim()!="")AddReaderLine(doc.Blocks,line,kind=="总结");
  }
  r.Document=doc;r.ScrollToHome();
+ }
+
+ void AddPointsPage(FlowDocument document,Job job){
+ var body=new Section();
+ var toggle=new CheckBox{Content="显示原文依据",Foreground=Paint("#426359"),FontSize=13,
+ Margin=new Thickness(0,4,0,7)};
+ Action render=()=>{
+  selected=job.PointsDocument(toggle.IsChecked==true);
+  body.Blocks.Clear();
+  foreach(var line in selected.Replace("\r","").Split('\n'))
+   if(line.Trim()!="")AddReaderLine(body.Blocks,line,true,true);
+ };
+ toggle.Click+=(sender,args)=>render();
+ if(job.PointsDocument(true)!=job.PointsDocument(false))
+  document.Blocks.Add(new BlockUIContainer(toggle));
+ document.Blocks.Add(body);
+ render();
  }
 
  static BitmapImage ReadPicture(byte[] data){
@@ -150,7 +175,7 @@ partial class Studio{
  document.Blocks.Add(new BlockUIContainer(box){Margin=new Thickness(12,5,0,14)});
  }
 
- void AddReaderLine(FlowDocument document,string line,bool organized){
+ void AddReaderLine(BlockCollection blocks,string line,bool organized,bool pointsPage=false){
  var heading=Regex.Match(line,@"^#{1,6}\s+");
  var bullet=Regex.Match(line,@"^(\s*)[-*]\s+");
  string text=line.Substring(Math.Max(heading.Length,bullet.Length));
@@ -160,6 +185,11 @@ partial class Studio{
  paragraph.FontSize=major?20:16;paragraph.FontWeight=FontWeights.Bold;
  paragraph.Foreground=Paint(major?"#153F35":"#285C4E");paragraph.LineHeight=major?32:26;
  paragraph.Margin=new Thickness(major?0:20,major?19:7,0,major?4:3);
+ if(pointsPage&&major){
+ paragraph.Background=Paint("#EAF4EF");paragraph.Padding=new Thickness(10,3,8,3);
+ paragraph.Margin=new Thickness(0,19,0,6);
+ }
+ if(pointsPage&&!major)paragraph.Margin=new Thickness(22,10,0,3);
  if(organized)paragraph.Inlines.Add(new Run(major?"●  ":"○  "){Foreground=Paint(major?"#08755E":"#357F71"),FontSize=major?12:13});
  }else if(organized&&bullet.Success){
  bool nested=bullet.Groups[1].Length>0;
@@ -169,7 +199,7 @@ partial class Studio{
  }else if(bullet.Success)paragraph.Inlines.Add(new Run("•   "));
  var parts=text.Split(new[]{"**"},StringSplitOptions.None);
  for(int i=0;i<parts.Length;i++)paragraph.Inlines.Add(new Run(parts[i]){FontWeight=i%2==1?FontWeights.Bold:paragraph.FontWeight});
- document.Blocks.Add(paragraph);
+ blocks.Add(paragraph);
  }
  void AddMeetingHighlights(FlowDocument document,Job job){
  var highlights=job.Notes.Highlights(job.MeetingPoints).ToList();

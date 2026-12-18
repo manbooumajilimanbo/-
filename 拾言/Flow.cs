@@ -129,7 +129,7 @@ static class Flow{
  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Regex.Replace(Local.Cut(j.Title,26),@"[\\/:*?""<>|\x00-\x1F]","_").TrimEnd('.',' '));
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
- string summary=j.Summary;
+ string summary=Job.ClearPointReferences(j.Summary);
  if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
   var links=new List<string>();
   int index=j.Notes.Topics.IndexOf(topic)+1,page=0;
@@ -140,7 +140,7 @@ static class Flow{
   }
   return string.Join("\n",links);
  });
- write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.Points);write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);
+ write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);
  if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
  return dir;

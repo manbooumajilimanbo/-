@@ -29,7 +29,7 @@ partial class Studio{
  "{\"points\":[{\"topic\":\"展览\",\"kind\":\"决议\",\"text\":\"举办花艺展览。\",\"evidence\":\"[00:05] 会议通过花艺展览。\",\"time\":\"00:05\"},"+
  "{\"topic\":\"展览\",\"kind\":\"任务\",\"text\":\"小林发布报名表。\",\"evidence\":\"小林：我周三前发报名表。\",\"people\":[\"小林\"],\"owner\":\"小琳\",\"time\":\"00:10\",\"deadline\":\"周三前\"},"+
  "{\"topic\":\"展览\",\"kind\":\"建议\",\"text\":\"可以做海报。\",\"evidence\":\"可以做海报。\"}]}",
- "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"summary\":\"可以考虑制作海报。\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[],\"chapters\":[{\"title\":\"报名安排\",\"summary\":\"小林周三前发布报名表。\",\"ids\":[2]},{\"title\":\"确定展览\",\"summary\":\"会议通过花艺展览。\",\"ids\":[1]}]}",
+ "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"summary\":\"可以考虑制作海报。\",\"ids\":[3,2,1]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[],\"chapters\":[{\"title\":\"报名安排\",\"summary\":\"小林周三前发布报名表。\",\"ids\":[2]},{\"title\":\"确定展览\",\"summary\":\"会议通过花艺展览。\",\"ids\":[1]}]}",
  "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};
  string t;
  if(Chats==2&&MalformedNotes>0){
@@ -82,6 +82,12 @@ partial class Studio{
  saved.Summary.Contains("00:10")||!saved.Summary.Contains("可以考虑制作海报。")||
  !saved.Summary.Contains("### 准备工作")||!saved.Points.Contains("小林：我周三前发报名表。")||
  saved.Notes.Highlights(saved.MeetingPoints).Count()!=1)throw new Exception("meeting notes");
+ var visiblePoints=saved.PointsDocument(false);
+ if(visiblePoints.Contains("**要点 ")||visiblePoints.Contains("原文：")||
+ visiblePoints.IndexOf("举办花艺展览。",StringComparison.Ordinal)>=visiblePoints.IndexOf("发布报名表。",StringComparison.Ordinal)||
+ visiblePoints.IndexOf("发布报名表。",StringComparison.Ordinal)>=visiblePoints.IndexOf("可以做海报。",StringComparison.Ordinal)||
+ !saved.PointsDocument(true).Contains("小林：我周三前发报名表。")||saved.Summary.Contains("原文见要点"))
+ throw new Exception("points display order and evidence");
  var fallback=MeetingNotes.Read("{\"title\":\"会议总结\",\"topics\":[{\"title\":\"议题一\",\"sections\":[{\"title\":\"其他事项\",\"ids\":[1]}]}],\"decisions\":[],\"actions\":[],\"superseded\":[]}",saved.MeetingPoints);
  if(fallback.Title!="展览"||fallback.Topics[0].Sections[0].Title!="举办花艺展览")throw new Exception("fallback headings");
  }

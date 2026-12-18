@@ -178,11 +178,12 @@ public class MeetingNotes{
  }
 
  internal string Render(IList<MeetingPoint> points,bool detailed,Func<MeetingTopic,string> afterTopic=null){
+  if(detailed)return RenderPoints(points,true);
   var byId=points.ToDictionary(p=>p.Id);
-  var redact=detailed?(Func<string,string>)(value=>value):Anonymizer(points);
+  var redact=Anonymizer(points);
   var text=new StringBuilder();
-  if(!detailed&&Overview!="")text.AppendLine(Draft?"## 初稿 · 待复核":"## 会议概述").AppendLine(Display(redact(Overview))).AppendLine();
-  if(!detailed&&Chapters.Count>0){
+  if(Overview!="")text.AppendLine(Draft?"## 初稿 · 待复核":"## 会议概述").AppendLine(Display(redact(Overview))).AppendLine();
+  if(Chapters.Count>0){
    text.AppendLine("## 智能摘要");
    foreach(var chapter in Chapters){
     var time=byId[chapter.Ids[0]].Time;
@@ -191,43 +192,62 @@ public class MeetingNotes{
    }
    text.AppendLine();
   }
-  if(!detailed&&Decisions.Count>0){
+  if(Decisions.Count>0){
    text.AppendLine("## 关键决策");
    foreach(int id in Decisions)text.AppendLine("- "+redact(Statement(byId[id])));
    text.AppendLine();
   }
-  if(!detailed&&Actions.Count>0){
+  if(Actions.Count>0){
    text.AppendLine("## 行动任务");
    foreach(int id in Actions){
     var point=byId[id];
     text.AppendLine("- **"+redact(Statement(point))+"**");
-    text.AppendLine("  - 期限："+(point.Deadline==""?"原文未明确":Display(redact(point.Deadline)))+"　原文见要点 "+point.Id);
+    text.AppendLine("  - 期限："+(point.Deadline==""?"原文未明确":Display(redact(point.Deadline))));
    }
    text.AppendLine();
   }
   var featured=new HashSet<int>(Decisions.Concat(Actions));
   foreach(var topic in Topics){
-   var sections=topic.Sections.Where(s=>detailed||s.Ids.Any(id=>!featured.Contains(id))).ToList();
+   var sections=topic.Sections.Where(s=>s.Ids.Any(id=>!featured.Contains(id))).ToList();
    bool featuredOnly=sections.Count==0;
    if(featuredOnly)sections=topic.Sections;
    if(sections.Count==0)continue;
    text.AppendLine("## "+Display(redact(topic.Title)));
    foreach(var section in sections){
     text.AppendLine("### "+Display(redact(section.Title)));
-    if(!detailed&&section.Summary!=""){
+    if(section.Summary!=""){
      text.AppendLine("- "+Display(redact(section.Summary)));
      continue;
     }
-    foreach(int id in section.Ids.Where(id=>detailed||featuredOnly||!featured.Contains(id))){
+    foreach(int id in section.Ids.Where(id=>featuredOnly||!featured.Contains(id))){
      var point=byId[id];
-     var label=detailed?"**要点 "+id+" · "+point.Kind+"**　":"";
-     if(!detailed&&Draft)
+     var label="";
+     if(Draft)
       label="【"+(point.Kind=="决议"?"决策候选":point.Kind=="任务"?"任务候选":point.Kind)+"】";
      text.AppendLine("- "+label+redact(Statement(point)));
-     if(detailed)text.AppendLine("  - 原文：“"+Display(point.Evidence)+"”");
     }
    }
    if(afterTopic!=null)text.AppendLine().AppendLine(afterTopic(topic));
+   text.AppendLine();
+  }
+  return text.ToString().Trim();
+ }
+
+ internal string RenderPoints(IList<MeetingPoint> points,bool includeEvidence){
+  var byId=points.ToDictionary(p=>p.Id);
+  var text=new StringBuilder();
+  // Group by topic and use the transcript order for the groups and items on this page.
+  foreach(var topic in Topics.OrderBy(t=>t.Sections.SelectMany(section=>section.Ids).Min())){
+   text.AppendLine("## "+Display(topic.Title));
+   foreach(var section in topic.Sections.OrderBy(s=>s.Ids.Min())){
+    text.AppendLine("### "+Display(section.Title));
+    foreach(int id in section.Ids.OrderBy(id=>id)){
+     var point=byId[id];
+     text.AppendLine("- "+Statement(point));
+     if(includeEvidence&&point.Evidence!="")
+      text.AppendLine("  - 原文：“"+Display(point.Evidence)+"”");
+    }
+   }
    text.AppendLine();
   }
   return text.ToString().Trim();
