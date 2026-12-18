@@ -25,6 +25,10 @@ public class Job {
  public List<string[]> Nodes=new List<string[]>(),Cards=new List<string[]>();
  public List<string> Clips=new List<string>();
  public string Brief {get{return "主题："+Topic+"。关注角度："+Angle+"。用户要求："+Request;}}
+ public string SummaryDocument(){
+ if(Summary==""||Notes==null||string.IsNullOrEmpty(Notes.Title))return Summary;
+ return "# "+Notes.Title+"\n\n"+Summary;
+ }
  public string Report(){
  var b=new StringBuilder("# "+Title);
  foreach(var p in new[]{new[]{ "分层总结",Summary},new[]{"结构化表格",Tables},new[]{"要点清单",Points},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",Article},new[]{"热点来源",News},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);

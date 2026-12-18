@@ -29,7 +29,7 @@ partial class Studio{
  "{\"points\":[{\"topic\":\"展览\",\"kind\":\"决议\",\"text\":\"举办花艺展览。\",\"evidence\":\"会议通过花艺展览。\"},"+
  "{\"topic\":\"展览\",\"kind\":\"任务\",\"text\":\"发布报名表。\",\"evidence\":\"小林：我周三前发报名表。\",\"owner\":\"小琳\",\"deadline\":\"周三前\"},"+
  "{\"topic\":\"展览\",\"kind\":\"建议\",\"text\":\"可以做海报。\",\"evidence\":\"可以做海报。\"}]}",
- "{\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[]}",
+ "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[]}",
  "|项目|说明|\n|---|---|\n|主题|花艺|",
  "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};var t=values[Chats++];
  json=Local.Json().Serialize(new{choices=new[]{new{finish_reason="stop",message=new{content=t}}}});
@@ -70,10 +70,13 @@ partial class Studio{
  Task.Run(()=>Flow.Run(test,api,(i,s)=>Console.WriteLine(i),CancellationToken.None)).GetAwaiter().GetResult();
  var saved=Local.Read<Job>(Local.Place(test));
  if(fake.Chats!=5||!test.Raw.Contains("用户录音")||!test.News.Contains("example.org")||!saved.Done)throw new Exception("integration");
- if(saved.Notes.Decisions.Count!=1||saved.Notes.Actions.Count!=1||
+ if(saved.Title!="花艺展览筹备会"||!saved.SummaryDocument().StartsWith("# 花艺展览筹备会\n")||
+ saved.Notes.Decisions.Count!=1||saved.Notes.Actions.Count!=1||
  !saved.Summary.Contains("负责人：原文未明确　期限：周三前")||saved.Summary.Contains("小琳")||
  !saved.Summary.Contains("### 准备工作")||!saved.Points.Contains("小林：我周三前发报名表。")||
  saved.Notes.Highlights(saved.MeetingPoints).Count()!=1)throw new Exception("meeting notes");
+ var fallback=MeetingNotes.Read("{\"title\":\"会议总结\",\"topics\":[{\"title\":\"议题一\",\"sections\":[{\"title\":\"其他事项\",\"ids\":[1]}]}],\"decisions\":[],\"actions\":[],\"superseded\":[]}",saved.MeetingPoints);
+ if(fallback.Title!="展览"||fallback.Topics[0].Sections[0].Title!="举办花艺展览")throw new Exception("fallback headings");
  }
  View(test,false);Page(test,"结构图",test.Summary);Snap("map");Page(test,"表格",test.Tables);Snap("table");
  w.Close();Console.WriteLine("PASS");return 0;

@@ -103,7 +103,7 @@ partial class Studio{
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
  void Page(Job j,string kind,string text){
- selected=text;var r=F<RichTextBox>("Reader");var p=F<StackPanel>("Images");p.Children.Clear();
+ selected=kind=="总结"?j.SummaryDocument():text;var r=F<RichTextBox>("Reader");var p=F<StackPanel>("Images");p.Children.Clear();
  bool picture=kind=="表格"||kind=="结构图"||kind=="图文卡";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
@@ -163,12 +163,12 @@ partial class Studio{
  new MeetingPoint{Id=3,Topic="报名与场地",Kind="任务",Text="联系场地并反馈确认结果。",Owner="小满",Deadline="周四",Evidence="小满：同意，我来联系场地，周四回复。"},
  new MeetingPoint{Id=4,Topic="活动安排",Kind="待确认",Text="活动预算待定。",Evidence="预算还没定。"}
  };
- j.Notes=new MeetingNotes{Overview="会议确定了读书会的时间和人数，安排了报名与场地对接。",
+ j.Notes=new MeetingNotes{Title=j.Title,Overview="会议确定了读书会的时间和人数，安排了报名与场地对接。",
  Decisions=new List<int>{1},Actions=new List<int>{2,3},Topics=new List<MeetingTopic>{
- new MeetingTopic{Title="活动安排",Sections=new List<MeetingSection>{
- new MeetingSection{Title="时间与规模",Ids=new List<int>{1}},new MeetingSection{Title="待确认",Ids=new List<int>{4}}}},
+ new MeetingTopic{Title="读书会时间与人数",Sections=new List<MeetingSection>{
+ new MeetingSection{Title="首场报名限 24 人",Ids=new List<int>{1}},new MeetingSection{Title="活动预算待定",Ids=new List<int>{4}}}},
  new MeetingTopic{Title="报名与场地",Sections=new List<MeetingSection>{
- new MeetingSection{Title="会后任务",Ids=new List<int>{2,3}}}}
+ new MeetingSection{Title="报名表发布与场地确认",Ids=new List<int>{2,3}}}}
  }};
  j.Points=j.Notes.Render(j.MeetingPoints,true);j.Summary=j.Notes.Render(j.MeetingPoints,false);
  j.Tables="| 事项 | 负责人 | 截止时间 | 状态 |\n|---|---|---|---|\n| 发布报名表 | 小林 | 周三前 | 待执行 |\n| 反馈场地情况 | 小满 | 周四 | 待执行 |\n| 确认预算 | 未指定 | 未定 | 待确认 |";

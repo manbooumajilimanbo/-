@@ -84,6 +84,7 @@ static class Flow{
   var notes=await ReadMeetingJson(api,MeetingNotes.OrganizePrompt,data,json=>MeetingNotes.Read(json,all),"纪要结构不完整");
   job.Points=notes.Render(all,true);
   job.Summary=notes.Render(all,false);
+  job.Title=notes.Title;
   job.Notes=notes;
   job.MeetingPoints=all;
   job.PointBatches.Clear();
@@ -113,7 +114,7 @@ static class Flow{
  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Regex.Replace(Local.Cut(j.Title,26),@"[\\/:*?""<>|\x00-\x1F]","_").TrimEnd('.',' '));
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
- write("完整报告.md",j.Report());write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("表格.md",j.Tables);write("文章.md",j.Article);write("要点.md",j.Points);write("分层总结.md",j.Summary);write("热点来源.md",j.News);
+ write("完整报告.md",j.Report());write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("表格.md",j.Tables);write("文章.md",j.Article);write("要点.md",j.Points);write("分层总结.md",j.SummaryDocument());write("热点来源.md",j.News);
  foreach(string type in new[]{"结构图","表格","图文卡"}){
  if(type=="表格"?j.Tables=="":j.Nodes.Count==0)continue;
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
