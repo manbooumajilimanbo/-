@@ -115,21 +115,62 @@ partial class Studio{
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
  }
  var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(16,8,16,15),Foreground=Paint("#29433C")};
+ if(kind=="总结"&&j.Notes!=null)AddMeetingHighlights(doc,j);
  foreach(var line in text.Replace("\r","").Split('\n')){
  if(line.Trim()=="")continue;
  var h=Regex.Match(line,@"^#{1,6}\s+");
  var para=new Paragraph{LineHeight=h.Success?31:25,Margin=new Thickness(0,h.Success?11:2,0,4)};
  if(h.Success){para.FontSize=h.Length<=3?19:16;para.FontWeight=FontWeights.Bold;para.Foreground=Paint("#0A6A53");}
+ if(Regex.IsMatch(line,@"^\s{2,}[-*]\s+")){
+ para.Margin=new Thickness(20,0,0,4);para.FontSize=13;para.Foreground=Paint("#426359");}
  var parts=Regex.Replace(line.Substring(h.Length),@"^\s*[-*]\s+","•   ").Split(new[]{"**"},StringSplitOptions.None);
  for(int i=0;i<parts.Length;i++)para.Inlines.Add(new Run(parts[i]){FontWeight=i%2==1?FontWeights.Bold:para.FontWeight});
  doc.Blocks.Add(para);}
  r.Document=doc;r.ScrollToHome();
  }
+ void AddMeetingHighlights(FlowDocument document,Job job){
+ var highlights=job.Notes.Highlights(job.MeetingPoints).ToList();
+ if(highlights.Count==0)return;
+ document.Blocks.Add(new Paragraph(new Run("会议速览")){FontSize=20,FontWeight=FontWeights.Bold,
+ Foreground=Paint("#0A6A53"),Margin=new Thickness(0,4,0,9)});
+
+ for(int start=0;start<highlights.Count;start+=2){
+ var row=new Grid{Margin=new Thickness(0,0,0,8)};
+ int count=Math.Min(2,highlights.Count-start);
+ for(int col=0;col<count;col++){
+ row.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
+ var entry=highlights[start+col];var content=new StackPanel();
+ var accent=Paint(col==0?"#0A6A53":"#514979");
+ content.Children.Add(new TextBlock{Text=entry.Key,Foreground=accent,FontWeight=FontWeights.Bold,
+ FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,5)});
+ foreach(var line in entry.Value)
+ content.Children.Add(new TextBlock{Text="• "+line,FontSize=13,Foreground=Paint("#29433C"),
+ TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,1)});
+ var card=new Border{Child=content,Background=Paint(col==0?"#EAF5ED":"#F1EFF8"),BorderBrush=accent,
+ BorderThickness=new Thickness(0,2,0,0),CornerRadius=new CornerRadius(6),Padding=new Thickness(11,8,11,9),
+ Margin=new Thickness(0,0,count==2&&col==0?7:0,0)};
+ Grid.SetColumn(card,col);row.Children.Add(card);
+ }
+ document.Blocks.Add(new BlockUIContainer(row){Margin=new Thickness(0)});
+ }
+ }
  static Job Example(){
  var j=new Job{Title="校园读书会 · 活动筹备",Done=true,Topic="校园读书会",MapTitle="读书会筹备",Original="小林：嗯，周六下午三点在图书馆二楼办读书会吧，先招 24 人。我周三之前发报名表。\n小满：同意，我来联系场地，周四回复。大家各带一本书，每人分享三分钟。预算还没定。\n小林：好，那就这样。"};
  j.Raw=j.Original;j.Clean=j.Raw.Replace("嗯，","");
- j.Points="- 决策：周六 15:00 举办读书会，限 24 人。\n- 任务：小林周三前发报名表，小满周四反馈场地。\n- 待定：图书馆二楼尚待确认，预算未定。";
- j.Summary="## 会议总结\n计划在周六下午三点举办一场 24 人读书会，拟用图书馆二楼。报名和场地确认同步推进。\n## 关键决策\n- 首场限 24 人，每人带一本书，分享 3 分钟。\n## 金句\n“大家各带一本书，每人分享三分钟。”\n## 行动任务\n- **小林**  周三前发布报名表。\n- **小满**  联系图书馆，周四反馈结果。\n## 待确认\n场地能否使用、活动预算。";
+ j.MeetingPoints=new List<MeetingPoint>{
+ new MeetingPoint{Id=1,Topic="活动安排",Kind="决议",Text="周六下午三点举办读书会，首场招募 24 人。",Evidence="周六下午三点在图书馆二楼办读书会吧，先招 24 人。"},
+ new MeetingPoint{Id=2,Topic="报名与场地",Kind="任务",Text="发布报名表。",Owner="小林",Deadline="周三之前",Evidence="小林：嗯，周六下午三点在图书馆二楼办读书会吧，先招 24 人。我周三之前发报名表。"},
+ new MeetingPoint{Id=3,Topic="报名与场地",Kind="任务",Text="联系场地并反馈确认结果。",Owner="小满",Deadline="周四",Evidence="小满：同意，我来联系场地，周四回复。"},
+ new MeetingPoint{Id=4,Topic="活动安排",Kind="待确认",Text="活动预算待定。",Evidence="预算还没定。"}
+ };
+ j.Notes=new MeetingNotes{Overview="会议确定了读书会的时间和人数，安排了报名与场地对接。",
+ Decisions=new List<int>{1},Actions=new List<int>{2,3},Topics=new List<MeetingTopic>{
+ new MeetingTopic{Title="活动安排",Sections=new List<MeetingSection>{
+ new MeetingSection{Title="时间与规模",Ids=new List<int>{1}},new MeetingSection{Title="待确认",Ids=new List<int>{4}}}},
+ new MeetingTopic{Title="报名与场地",Sections=new List<MeetingSection>{
+ new MeetingSection{Title="会后任务",Ids=new List<int>{2,3}}}}
+ }};
+ j.Points=j.Notes.Render(j.MeetingPoints,true);j.Summary=j.Notes.Render(j.MeetingPoints,false);
  j.Tables="| 事项 | 负责人 | 截止时间 | 状态 |\n|---|---|---|---|\n| 发布报名表 | 小林 | 周三前 | 待执行 |\n| 反馈场地情况 | 小满 | 周四 | 待执行 |\n| 确认预算 | 未指定 | 未定 | 待确认 |";
  j.Nodes.Add(new[]{"报名","限 24 人，小林周三前发布报名表。"});j.Nodes.Add(new[]{"准备","图书馆二楼待小满确认，预算待定。"});j.Nodes.Add(new[]{"分享","周六下午三点开始，每人用三分钟分享一本书。"});
  j.Cards.Add(new[]{"带一本书来赴约","周六下午三点，带一本最近喜欢的书。给自己三分钟，讲讲你为什么把它带来。"});j.Cards.Add(new[]{"24 个名额，怎么参加？","留意小林发布的报名表。地点暂定图书馆二楼，请等周四的场地确认消息。"});

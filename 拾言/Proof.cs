@@ -24,7 +24,14 @@ partial class Studio{
  else{
  string payload=await m.Content.ReadAsStringAsync();
  if(Chats>=2&&payload.Contains("仅供原始文稿"))throw new Exception("raw data leak");
- string[] values={"仅供原始文稿 会议通过花艺展览。","已决定办展","## 总结\n已决定办展","|项目|说明|\n|---|---|\n|主题|花艺|","{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};var t=values[Chats++];
+ string[] values={
+ "仅供原始文稿 会议通过花艺展览。",
+ "{\"points\":[{\"topic\":\"展览\",\"kind\":\"决议\",\"text\":\"举办花艺展览。\",\"evidence\":\"会议通过花艺展览。\"},"+
+ "{\"topic\":\"展览\",\"kind\":\"任务\",\"text\":\"发布报名表。\",\"evidence\":\"小林：我周三前发报名表。\",\"owner\":\"小琳\",\"deadline\":\"周三前\"},"+
+ "{\"topic\":\"展览\",\"kind\":\"建议\",\"text\":\"可以做海报。\",\"evidence\":\"可以做海报。\"}]}",
+ "{\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[]}",
+ "|项目|说明|\n|---|---|\n|主题|花艺|",
+ "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};var t=values[Chats++];
  json=Local.Json().Serialize(new{choices=new[]{new{finish_reason="stop",message=new{content=t}}}});
  }
  return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(json,Encoding.UTF8,"application/json")};
@@ -58,10 +65,15 @@ partial class Studio{
  if(Directory.GetFiles(temp,"*.png").Length<4)throw new Exception("pictures");
  var sample=Path.Combine(Local.Root,"sample.wav");
  using(var file=File.Create(sample)){file.SetLength(32044);SpeechFormat.Header(file);}
- var test=new Job{Original="仅供原始文稿",Paths=new List<string>{sample},Search=true,Query="花艺"};
+ var test=new Job{Original="仅供原始文稿 会议通过花艺展览。小林：我周三前发报名表。可以做海报。",Paths=new List<string>{sample},Search=true,Query="花艺"};
  var fake=new Fake();using(var api=new Deep(new Prefs{Key="test"},CancellationToken.None,fake)){
  Task.Run(()=>Flow.Run(test,api,(i,s)=>Console.WriteLine(i),CancellationToken.None)).GetAwaiter().GetResult();
- if(fake.Chats!=5||!test.Raw.Contains("用户录音")||!test.News.Contains("example.org")||!Local.Read<Job>(Local.Place(test)).Done)throw new Exception("integration");
+ var saved=Local.Read<Job>(Local.Place(test));
+ if(fake.Chats!=5||!test.Raw.Contains("用户录音")||!test.News.Contains("example.org")||!saved.Done)throw new Exception("integration");
+ if(saved.Notes.Decisions.Count!=1||saved.Notes.Actions.Count!=1||
+ !saved.Summary.Contains("负责人：原文未明确　期限：周三前")||saved.Summary.Contains("小琳")||
+ !saved.Summary.Contains("### 准备工作")||!saved.Points.Contains("小林：我周三前发报名表。")||
+ saved.Notes.Highlights(saved.MeetingPoints).Count()!=1)throw new Exception("meeting notes");
  }
  View(test,false);Page(test,"结构图",test.Summary);Snap("map");Page(test,"表格",test.Tables);Snap("table");
  w.Close();Console.WriteLine("PASS");return 0;

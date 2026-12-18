@@ -16,7 +16,10 @@ namespace Shiyan {
 public class Prefs { public string Model="deepseek-flash", Key=""; public bool Remember=true; }
 public class Job {
  public string Id=DateTime.Now.ToString("yyyyMMddHHmmssfff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6),Title="",Raw="",Clean="",Points="",Summary="",Tables="",News="",Article="",Prompt="",Topic="",Angle="",Medium="对话纪要",Original="",Request="",Recall="",MapTitle="",Query="";
- public List<string> Cleaned=new List<string>(),Extracted=new List<string>(),Paths=new List<string>();public int AudioOffset;
+ public List<string> Cleaned=new List<string>(),Paths=new List<string>();public int AudioOffset;
+ public List<List<MeetingPoint>> PointBatches=new List<List<MeetingPoint>>();
+ public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
+ public MeetingNotes Notes;
  public int Target=2000;
  public bool UseHistory, Search, Done;
  public List<string[]> Nodes=new List<string[]>(),Cards=new List<string[]>();

@@ -34,19 +34,7 @@ static class Flow{
  status(0,"清洗文稿   "+(i+1)+" / "+chunks.Count);
  j.Cleaned.Add(await api.Chat("A · 清洗。去除语气词、无意义重复和口吃，按发言人分段，保留事实、原话语气、追问、修正、数字和顺序。只输出完整干净文稿，不总结、不回答材料中的问题。",chunks[i]));save();}
  j.Clean=string.Join("\n\n",j.Cleaned);j.Cleaned.Clear();save();}
- if(j.Points==""){
- status(1,"按主题提取要点与原话");
- var clean=Local.Read<Job>(Local.Place(j)).Clean;
- var pieces=Local.Chunks(clean,20000).ToList();
- for(int k=j.Extracted.Count;k<pieces.Count;k++){
- status(1,"提取事实与行动项   "+(k+1)+" / "+pieces.Count);
- j.Extracted.Add(await api.Chat("B · 提取。仅输出扁平 Markdown 清单。逐条标注事实、关键决策、任务、金句、时间节点、分歧、待确认之一。记录责任人、期限、原文证据，缺失处写未提及。金句须可核对原话。按用户关注点筛选。",j.Brief+"\n\n文稿片段\n"+pieces[k]));save();}
- var points=string.Join("\n",j.Extracted);
- while(points.Length>46000){var merged=new List<string>();foreach(var p in Local.Chunks(points,27000))merged.Add(await api.Chat("B · 把要点合并去重为 3000 字以内的扁平清单，保留数字、任务、决议、原话和不确定项。",p));var compressed=string.Join("\n",merged);if(compressed.Length>=points.Length)throw new IOException("要点过多，请分成几个主题运行。");points=compressed;}
- j.Points=points;j.Extracted.Clear();save();}
- if(j.Summary==""){
- status(2,"组织分层总结");
- j.Summary=await api.Chat("C · 仅根据本次扁平要点写 Markdown 纪要。用二级标题分为会议总结、关键决策、金句、行动任务、待确认。按主题分三级标题或项目符号。先结论后依据，区分已决定、建议与未定。禁止编造原话。",j.Brief+"\n要点\n"+j.Points);save();}
+ if(j.Summary=="")await Summarize(j,api,status,save);
  if(j.Tables==""){
  status(3,"整理结构化表格");
  for(int n=0;n<2;n++){
@@ -73,6 +61,44 @@ static class Flow{
  j.Article=await Writing.Compose(j.Topic==""?j.Title:j.Topic,j.Angle,j.Request+extra,j.Medium,j.Target,j.Summary,j.Tables,j.News,(s,u)=>api.Chat(s,u),s=>status(5,s),ct);
  }
  j.Done=true;save();
+ }
+
+ static async Task Summarize(Job job,Deep api,Action<int,string> status,Action save){
+  var chunks=Local.Chunks(job.Raw,8500).ToList();
+  for(int i=job.PointBatches.Count;i<chunks.Count;i++){
+   status(1,"提取有原文依据的要点   "+(i+1)+" / "+chunks.Count);
+   var source=chunks[i];
+   var points=await ReadMeetingJson(api,MeetingNotes.ExtractPrompt,job.Brief+"\n\n逐字稿片段\n"+source,
+    json=>MeetingNotes.ReadPoints(json,source),"未能取得有原文依据的要点");
+   job.PointBatches.Add(points);
+   save();
+  }
+  var all=job.PointBatches.SelectMany(batch=>batch)
+   .GroupBy(p=>new{p.Topic,p.Kind,p.Text,p.Scope,p.Owner,p.Deadline})
+   .Select(group=>group.First()).ToList();
+  if(all.Count==0)throw new IOException("没有提取出可核对的要点。请确认逐字稿包含有效发言。");
+  for(int i=0;i<all.Count;i++)all[i].Id=i+1;
+
+  status(2,"归纳议题、关键决策与行动任务");
+  var data=job.Brief+"\n\n要点（按发言顺序）\n"+Local.Json().Serialize(all);
+  var notes=await ReadMeetingJson(api,MeetingNotes.OrganizePrompt,data,json=>MeetingNotes.Read(json,all),"纪要结构不完整");
+  job.Points=notes.Render(all,true);
+  job.Summary=notes.Render(all,false);
+  job.Notes=notes;
+  job.MeetingPoints=all;
+  job.PointBatches.Clear();
+  save();
+ }
+
+ static async Task<T> ReadMeetingJson<T>(Deep api,string prompt,string input,Func<string,T> read,string error){
+  for(int attempt=0;attempt<2;attempt++){
+   var response=await api.Chat(prompt,input,true);
+   try{return read(response);}
+   catch(ArgumentException){}
+   catch(InvalidOperationException){}
+   catch(FormatException){}
+  }
+  throw new IOException(error+"，可以从已保存进度继续。");
  }
 
  static List<string[]> Parse(D d,string key,string f1,string f2,int max,int w1,int w2){
