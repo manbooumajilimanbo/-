@@ -23,13 +23,13 @@ partial class Studio{
  if(!(m.Content is MultipartFormDataContent))throw new Exception("asr");json="{\"text\":\"用户录音。\"}";}
  else{
  string payload=await m.Content.ReadAsStringAsync();
- if(Chats>=2&&payload.Contains("仅供原始文稿"))throw new Exception("raw data leak");
+ if(Chats>=2&&(payload.Contains("仅供原始文稿")||payload.Contains("小林")))throw new Exception("raw data leak");
  string[] values={
  "仅供原始文稿 会议通过花艺展览。",
- "{\"points\":[{\"topic\":\"展览\",\"kind\":\"决议\",\"text\":\"举办花艺展览。\",\"evidence\":\"会议通过花艺展览。\"},"+
- "{\"topic\":\"展览\",\"kind\":\"任务\",\"text\":\"发布报名表。\",\"evidence\":\"小林：我周三前发报名表。\",\"owner\":\"小琳\",\"deadline\":\"周三前\"},"+
+ "{\"points\":[{\"topic\":\"展览\",\"kind\":\"决议\",\"text\":\"举办花艺展览。\",\"evidence\":\"[00:05] 会议通过花艺展览。\",\"time\":\"00:05\"},"+
+ "{\"topic\":\"展览\",\"kind\":\"任务\",\"text\":\"小林发布报名表。\",\"evidence\":\"小林：我周三前发报名表。\",\"people\":[\"小林\"],\"owner\":\"小琳\",\"time\":\"00:10\",\"deadline\":\"周三前\"},"+
  "{\"topic\":\"展览\",\"kind\":\"建议\",\"text\":\"可以做海报。\",\"evidence\":\"可以做海报。\"}]}",
- "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[]}",
+ "{\"title\":\"花艺展览筹备会\",\"overview\":\"讨论花艺展览。\",\"topics\":[{\"title\":\"活动安排\",\"sections\":[{\"title\":\"准备工作\",\"summary\":\"可以考虑制作海报。\",\"ids\":[1,2,3]}]}],\"decisions\":[1,3],\"actions\":[2,3],\"superseded\":[],\"chapters\":[{\"title\":\"报名安排\",\"summary\":\"小林周三前发布报名表。\",\"ids\":[2]},{\"title\":\"确定展览\",\"summary\":\"会议通过花艺展览。\",\"ids\":[1]}]}",
  "|项目|说明|\n|---|---|\n|主题|花艺|",
  "{\"title\":\"花艺\",\"nodes\":[{\"name\":\"任务\",\"detail\":\"办展\"}],\"cards\":[{\"title\":\"展览\",\"body\":\"花艺展\"}]}"};var t=values[Chats++];
  json=Local.Json().Serialize(new{choices=new[]{new{finish_reason="stop",message=new{content=t}}}});
@@ -65,14 +65,17 @@ partial class Studio{
  if(Directory.GetFiles(temp,"*.png").Length<4)throw new Exception("pictures");
  var sample=Path.Combine(Local.Root,"sample.wav");
  using(var file=File.Create(sample)){file.SetLength(32044);SpeechFormat.Header(file);}
- var test=new Job{Original="仅供原始文稿 会议通过花艺展览。小林：我周三前发报名表。可以做海报。",Paths=new List<string>{sample},Search=true,Query="花艺"};
+ var test=new Job{Original="仅供原始文稿 [00:05] 会议通过花艺展览。小林：我周三前发报名表。可以做海报。",Paths=new List<string>{sample},Search=true,Query="花艺"};
  var fake=new Fake();using(var api=new Deep(new Prefs{Key="test"},CancellationToken.None,fake)){
  Task.Run(()=>Flow.Run(test,api,(i,s)=>Console.WriteLine(i),CancellationToken.None)).GetAwaiter().GetResult();
  var saved=Local.Read<Job>(Local.Place(test));
  if(fake.Chats!=5||!test.Raw.Contains("用户录音")||!test.News.Contains("example.org")||!saved.Done)throw new Exception("integration");
  if(saved.Title!="花艺展览筹备会"||!saved.SummaryDocument().StartsWith("# 花艺展览筹备会\n")||
  saved.Notes.Decisions.Count!=1||saved.Notes.Actions.Count!=1||
- !saved.Summary.Contains("负责人：原文未明确　期限：周三前")||saved.Summary.Contains("小琳")||
+ !saved.Summary.Contains("期限：周三前")||saved.Summary.Contains("小琳")||saved.Summary.Contains("小林")||
+ !saved.Summary.Contains("## 智能摘要")||saved.Summary.IndexOf("00:05　确定展览",StringComparison.Ordinal)<0||
+ saved.Summary.IndexOf("00:05　确定展览",StringComparison.Ordinal)>saved.Summary.IndexOf("### 报名安排",StringComparison.Ordinal)||
+ saved.Summary.Contains("00:10")||!saved.Summary.Contains("可以考虑制作海报。")||
  !saved.Summary.Contains("### 准备工作")||!saved.Points.Contains("小林：我周三前发报名表。")||
  saved.Notes.Highlights(saved.MeetingPoints).Count()!=1)throw new Exception("meeting notes");
  var fallback=MeetingNotes.Read("{\"title\":\"会议总结\",\"topics\":[{\"title\":\"议题一\",\"sections\":[{\"title\":\"其他事项\",\"ids\":[1]}]}],\"decisions\":[],\"actions\":[],\"superseded\":[]}",saved.MeetingPoints);

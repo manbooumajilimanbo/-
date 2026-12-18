@@ -80,7 +80,9 @@ static class Flow{
   for(int i=0;i<all.Count;i++)all[i].Id=i+1;
 
   status(2,"归纳议题、关键决策与行动任务");
-  var data=job.Brief+"\n\n要点（按发言顺序）\n"+Local.Json().Serialize(all);
+  var redact=MeetingNotes.Anonymizer(all);
+  var editorial=all.Select(p=>new{p.Id,p.Kind,Topic=redact(p.Topic),Text=redact(p.Text),Scope=redact(p.Scope),Deadline=redact(p.Deadline)});
+  var data=redact(job.Brief)+"\n\n要点（按发言顺序）\n"+Local.Json().Serialize(editorial);
   var notes=await ReadMeetingJson(api,MeetingNotes.OrganizePrompt,data,json=>MeetingNotes.Read(json,all),"纪要结构不完整");
   job.Points=notes.Render(all,true);
   job.Summary=notes.Render(all,false);

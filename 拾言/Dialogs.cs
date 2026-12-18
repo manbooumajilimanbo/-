@@ -164,7 +164,10 @@ partial class Studio{
  new MeetingPoint{Id=4,Topic="活动安排",Kind="待确认",Text="活动预算待定。",Evidence="预算还没定。"}
  };
  j.Notes=new MeetingNotes{Title=j.Title,Overview="会议确定了读书会的时间和人数，安排了报名与场地对接。",
- Decisions=new List<int>{1},Actions=new List<int>{2,3},Topics=new List<MeetingTopic>{
+ Decisions=new List<int>{1},Actions=new List<int>{2,3},Chapters=new List<MeetingSection>{
+ new MeetingSection{Title="确定读书会时间与人数",Summary="活动定在周六下午三点，首场招募 24 人。",Ids=new List<int>{1}},
+ new MeetingSection{Title="推进报名与场地确认",Summary="先准备报名表，同时联系图书馆确认场地。",Ids=new List<int>{2,3}}
+ },Topics=new List<MeetingTopic>{
  new MeetingTopic{Title="读书会时间与人数",Sections=new List<MeetingSection>{
  new MeetingSection{Title="首场报名限 24 人",Ids=new List<int>{1}},new MeetingSection{Title="活动预算待定",Ids=new List<int>{4}}}},
  new MeetingTopic{Title="报名与场地",Sections=new List<MeetingSection>{
