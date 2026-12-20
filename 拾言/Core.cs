@@ -21,6 +21,7 @@ public class Job {
  public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
  public MeetingNotes Notes;
  public List<HotspotReport> HotspotReports=new List<HotspotReport>();
+ public List<HotspotTopic> HotspotTopics=new List<HotspotTopic>();
  public int Target=2000;
  public bool UseHistory, Search, Done;
  public List<string[]> Nodes=new List<string[]>(),Cards=new List<string[]>();

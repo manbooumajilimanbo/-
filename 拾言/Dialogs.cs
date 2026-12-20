@@ -117,23 +117,17 @@ partial class Studio{
  if(prefs.Key==""){Config();if(prefs.Key=="")return;}
  var pane=new StackPanel();
  var dialog=Modal("热点追踪",pane,650);
- Caption(pane,"从一个纪要议题提取重点，搜索近 30 天的公开动态。");
- var topics=TopicPicker(job);
+ Caption(pane,"从整份纪要提炼可查的问题，例如竞赛时间、关键术语或技术应用。");
+ var topics=new ComboBox{Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
  pane.Children.Add(topics);
- Caption(pane,"追踪范围");
- var scopes=new ComboBox{ItemsSource=Hotspots.Scopes.Select(scope=>scope.Name).ToArray(),SelectedIndex=0,
-  Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
- pane.Children.Add(scopes);
- var platforms=new Expander{Header="查看这一范围的来源平台",Margin=new Thickness(0,8,0,0)};
- var platformLinks=new WrapPanel();platforms.Content=platformLinks;pane.Children.Add(platforms);
  var status=Caption(pane,"");
  var result=Edit(pane,"",260);result.IsReadOnly=true;
  var links=new StackPanel();pane.Children.Add(links);
  var bar=Actions(pane);
- var trends=Act(bar,"Google Trends");
- trends.ToolTip="在浏览器查看关键词近一个月的搜索热度";
- var copy=Act(bar,"复制总结");
- var run=Act(bar,"开始追踪",true);
+ var trends=Act(bar,"搜索热度");trends.ToolTip="在 Google Trends 查看这个主题的搜索热度";
+ var copy=Act(bar,"复制");
+ var discover=Act(bar,"提取搜索主题");
+ var run=Act(bar,"查询资料",true);
  var close=Act(bar,"关闭");
  CancellationTokenSource active=null;
  HotspotReport shown=null;
@@ -142,64 +136,74 @@ partial class Studio{
   catch(Exception error){status.Text=error.Message;}
  };
  Action show=()=>{
-  if(scopes.SelectedIndex<0)return;
-  var scope=Hotspots.Scopes[scopes.SelectedIndex];
-  platformLinks.Children.Clear();
-  foreach(var platform in scope.Platforms){
-   var item=platform;
-   Act(platformLinks,item.Name).Click+=(s,e)=>open(item.Url);
-  }
-  shown=job.HotspotReports.LastOrDefault(report=>report.TopicIndex==topics.SelectedIndex&&report.ScopeId==scope.Id);
-  if(shown==null&&scope==Hotspots.Scopes[0])
-   shown=job.HotspotReports.LastOrDefault(report=>report.TopicIndex==topics.SelectedIndex&&string.IsNullOrEmpty(report.ScopeId));
+  var topic=topics.SelectedItem as string;
+  shown=job.HotspotReports.LastOrDefault(report=>report.Kind!=""&&report.Topic==topic);
   result.Text=shown==null?"":shown.Render(false);
   links.Children.Clear();
   copy.IsEnabled=trends.IsEnabled=shown!=null;
-  status.Text=shown==null?"选择议题后点击「开始追踪」":"已保存上次追踪结果";
+  run.IsEnabled=active==null&&topics.SelectedIndex>=0;
+  status.Text=topic==null?"点击「提取搜索主题」生成选项。":
+   shown==null?"选好主题后点击「查询资料」。":"已保存上次查询结果";
   if(shown==null||shown.Sources.Count==0)return;
-  Caption(links,"公开来源");
+  Caption(links,"参考来源");
   foreach(var source in shown.Sources){
    var item=source;
-   var button=new Button{Content=new TextBlock{Text=item.Date+"  "+item.Title,TextWrapping=TextWrapping.Wrap},
+   var button=new Button{Content=new TextBlock{Text=(item.Date==""?"":item.Date+"  ")+item.Title,TextWrapping=TextWrapping.Wrap},
     Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
     HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
    button.Click+=(s,e)=>open(item.Url);
    links.Children.Add(button);
   }
  };
- topics.SelectionChanged+=(s,e)=>show();
- scopes.SelectionChanged+=(s,e)=>show();
- trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
- copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制总结和来源。";}};
- run.Click+=async(s,e)=>{
-  if(active!=null||topics.SelectedIndex<0||scopes.SelectedIndex<0)return;
-  int topicIndex=topics.SelectedIndex;
-  var scope=Hotspots.Scopes[scopes.SelectedIndex];
+ Action bindTopics=()=>{
+  topics.ItemsSource=job.HotspotTopics.Select(topic=>topic.Title).ToArray();
+  topics.SelectedIndex=job.HotspotTopics.Count==0?-1:0;
+  show();
+ };
+ Func<Func<Deep,CancellationToken,System.Threading.Tasks.Task>,System.Threading.Tasks.Task> operate=async action=>{
+  if(active!=null)return;
   var cancel=new CancellationTokenSource();active=cancel;
-  topics.IsEnabled=scopes.IsEnabled=run.IsEnabled=false;close.Content="取消";
+  topics.IsEnabled=discover.IsEnabled=run.IsEnabled=false;close.Content="取消";
   try{
-   HotspotReport report;
-   using(var api=new Deep(prefs,cancel.Token))
-    report=await Hotspots.Run(job,topicIndex,scope,api,DateTime.Today,message=>status.Text=message,cancel.Token);
-   cancel.Token.ThrowIfCancellationRequested();
-   var previous=job.HotspotReports;
-   job.HotspotReports=previous.Where(item=>item.TopicIndex!=topicIndex||
-    (item.ScopeId!=scope.Id&&!(scope==Hotspots.Scopes[0]&&string.IsNullOrEmpty(item.ScopeId))))
-    .Concat(new[]{report}).ToList();
-   try{if(!demo)Local.Write(Local.Place(job),job);}
-   catch{job.HotspotReports=previous;throw;}
-   show();
-   status.Text=demo?"示例已完成。":"追踪已完成，并保存到本地记录。";
+   using(var api=new Deep(prefs,cancel.Token))await action(api,cancel.Token);
   }catch(OperationCanceledException){status.Text="已取消。";}
   catch(Exception error){status.Text="追踪失败："+error.Message;}
   finally{
    active=null;cancel.Dispose();
-   topics.IsEnabled=scopes.IsEnabled=run.IsEnabled=true;close.Content="关闭";
+   topics.IsEnabled=discover.IsEnabled=true;run.IsEnabled=topics.SelectedIndex>=0;close.Content="关闭";
   }
+ };
+ topics.SelectionChanged+=(s,e)=>show();
+ trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
+ copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制回答和来源。";}};
+ discover.Click+=async(s,e)=>await operate(async(api,ct)=>{
+  status.Text="正在从整份纪要提取搜索主题…";
+  var found=await Hotspots.Discover(job,api,ct);
+  ct.ThrowIfCancellationRequested();
+  if(found.Count==0){status.Text="没有提取出可公开查询的主题，可以重试。";return;}
+  var previous=job.HotspotTopics;job.HotspotTopics=found;
+  try{if(!demo)Local.Write(Local.Place(job),job);}
+  catch{job.HotspotTopics=previous;throw;}
+  bindTopics();
+  status.Text="已提取 "+found.Count+" 个主题。选一个查看资料。";
+ });
+ run.Click+=async(s,e)=>{
+  if(topics.SelectedIndex<0)return;
+  var topic=job.HotspotTopics[topics.SelectedIndex];
+  await operate(async(api,ct)=>{
+   var report=await Hotspots.Run(job,topic,api,DateTime.Today,message=>status.Text=message,ct);
+   ct.ThrowIfCancellationRequested();
+   var previous=job.HotspotReports;
+   job.HotspotReports=previous.Where(item=>item.Kind==""||item.Topic!=topic.Title).Concat(new[]{report}).ToList();
+   try{if(!demo)Local.Write(Local.Place(job),job);}
+   catch{job.HotspotReports=previous;throw;}
+   show();
+   status.Text=demo?"示例查询已完成。":"查询完成，已保存到对应会议记录。";
+  });
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
  dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
- show();
+ bindTopics();
  dialog.ShowDialog();
  }
 
