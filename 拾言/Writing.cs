@@ -99,7 +99,7 @@ namespace Shiyan
 
         const string WeChatStyle =
             "微信公众号成稿。聚焦一个面向大众的问题，标题交代读者能得到什么。以真实情境或具体矛盾开篇，" +
-            "用三至五个有信息的小标题推进，正文按手机阅读习惯写成短段落，用少量加粗凸显句眼。结尾给一个明确而实用的行动或思考。";
+            "每个实质要点使用独立的小标题，正文按手机阅读习惯写成短段落，用少量加粗凸显句眼。结尾给一个明确而实用的行动或思考。";
         const string WeChatMinutesStyle =
             "微信公众号会议纪要。根据本次对话拟标题，开头用一两句交代会议目的和主要结果。按议题组织正文，每个关键议题用具体的小标题和短段落呈现。" +
             "区分已定结论、讨论中的建议和待确认事项。整理明确的后续安排，只在对话中有依据时写期限和负责角色。保留关键条件和取舍，隐藏私人姓名。" +
@@ -202,11 +202,14 @@ namespace Shiyan
             return new PublishedPost{Title=Local.Cut(name,60),Body=body,Digest=Local.Cut(Regex.Replace(lead??"",@"\*|^[- ]+",""),96)};
         }
 
-        internal static string ArticleHtml(string body,IList<ArticlePhoto> photos=null)
+        internal static string ArticleHtml(string body,IList<ArticlePhoto> photos=null,bool embedPictures=false)
         {
-            var inserted=new HashSet<string>();
+            var placements=ArticlePhotos.Placements(body,photos);
             var html=new StringBuilder("<section style=\"font-size:16px;line-height:1.85;color:#253b36\">");
-            foreach(string line in body.Replace("\r","").Split('\n').Select(s=>s.Trim()).Where(s=>s!="")){
+            var lines=body.Replace("\r","").Split('\n');
+            for(int i=0;i<lines.Length;i++){
+                string line=lines[i].Trim();
+                if(line=="")continue;
                 var header=Regex.Match(line,@"^#{1,6}\s+");
                 var content=line.Substring(header.Length);
                 string formatted=WebUtility.HtmlEncode(content);
@@ -217,20 +220,42 @@ namespace Shiyan
                 formatted=Regex.Replace(formatted,@"\*\*([^*]+)\*\*","<strong>$1</strong>");
                 if(header.Success)html.Append("<h2 style=\"font-size:20px;color:#106652;margin:24px 0 10px\">").Append(formatted).Append("</h2>");
                 else html.Append("<p style=\"margin:0 0 12px\">").Append(formatted.StartsWith("- ")?"• "+formatted.Substring(2):formatted).Append("</p>");
-                if(header.Success&&photos!=null&&inserted.Add(content)){
-                    for(int i=0;i<photos.Count;i++){
-                        var photo=photos[i];
-                        if(photo.Heading!=content)continue;
-                        html.Append("<figure style=\"margin:12px 0 20px\"><img style=\"max-width:100%;height:auto\" src=\"")
-                            .Append(photo.FileName(i)).Append("\" alt=\"").Append(WebUtility.HtmlEncode(content))
-                            .Append("\"><figcaption><a href=\"").Append(WebUtility.HtmlEncode(photo.Source))
-                            .Append("\">").Append(WebUtility.HtmlEncode(photo.Credit))
-                            .Append("</a> · <a href=\"").Append(WebUtility.HtmlEncode(photo.LicenseUrl))
-                            .Append("\">许可详情</a></figcaption></figure>");
-                    }
-                }
+                int index;
+                if(!placements.TryGetValue(i,out index))continue;
+                var photo=photos[index];
+                html.Append("<figure style=\"margin:12px 0 20px\"><img style=\"display:block;max-width:100%;height:auto\" src=\"")
+                    .Append(embedPictures?photo.DataUrl():photo.FileName(index)).Append("\" alt=\"")
+                    .Append(WebUtility.HtmlEncode(photo.Heading)).Append("\"><figcaption>");
+                if(photo.Source=="")html.Append(WebUtility.HtmlEncode(photo.Credit));
+                else html.Append("<a href=\"").Append(WebUtility.HtmlEncode(photo.Source))
+                    .Append("\">").Append(WebUtility.HtmlEncode(photo.Credit))
+                    .Append("</a> · <a href=\"").Append(WebUtility.HtmlEncode(photo.LicenseUrl))
+                    .Append("\">许可详情</a>");
+                html.Append("</figcaption></figure>");
             }
             return html.Append("</section>").ToString();
+        }
+
+        internal static string ArticleMarkdown(PublishedPost post)
+        {
+            var placements=ArticlePhotos.Placements(post.Body,post.Photos);
+            var output=new StringBuilder(post.Body.Length);
+            var lines=post.Body.Replace("\r","").Split('\n');
+            for(int i=0;i<lines.Length;i++){
+                output.AppendLine(lines[i]);
+                int index;
+                if(!placements.TryGetValue(i,out index))continue;
+                var photo=post.Photos[index];
+                string alt=photo.Heading.Replace("[","").Replace("]","");
+                output.AppendLine().Append("![").Append(alt).Append("](").Append(photo.FileName(index)).AppendLine(")");
+                output.AppendLine(photo.Credit);
+            }
+            return output.ToString();
+        }
+
+        internal static string WeChatClipboard(PublishedPost post)
+        {
+            return HtmlClipboard(ArticleHtml(post.Body,post.Photos,true));
         }
 
         internal static string HtmlClipboard(string fragment)

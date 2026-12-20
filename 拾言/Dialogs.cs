@@ -107,8 +107,8 @@ partial class Studio{
  var themeLabel=Caption(p,"背景模板");
  var theme=new ComboBox{ItemsSource=Visuals.RedThemes,SelectedItem=Visuals.RedTheme(draft.RedTheme),Height=35,Padding=new Thickness(8)};
  p.Children.Add(theme);
- var photos=Check(p,"按正文小标题从 Wikimedia Commons 搜索可转载照片",draft.FindPhotos);
- photos.ToolTip="只向图片网站发送公开检索词，导出时附作者、来源和许可。";
+ var photos=Check(p,"每个正文要点配一张图",draft.FindPhotos);
+ photos.ToolTip="优先使用可转载照片，找不到时根据正文绘制要点图。";
 
  Caption(p,"聚焦角度  ·  例如给刚入职的产品经理看的项目复盘");var angle=Edit(p,draft.Angle);
  var old=Check(p,"写文章时检索本地历史，将相关片段发送至 DeepSeek",draft.UseHistory);
@@ -141,7 +141,8 @@ partial class Studio{
  draft.Topic=focus.Text.Trim();draft.Angle=angle.Text.Trim();draft.Query=query.Text.Trim();
  B("Options").Content=med+"   ▾";Steps(-2);Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
  }
- string selected,selectedHtml;
+ string selected;
+ PublishedPost selectedWeChat;
  void View(Job job,bool demo){
  if(current!=job)Box("Revision").Clear();
  current=job;example=demo;Base(false);
@@ -174,6 +175,8 @@ partial class Studio{
  }
  if(job.Post!=null&&PublicationMode(job)){
   Act(tabs,"准备发布").Click+=async(s,e)=>await PreparePublication(job,(Button)s);
+  if(!demo&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
+   Act(tabs,"补齐配图").Click+=async(s,e)=>await RevisePublication(true);
  }
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
  if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
@@ -421,11 +424,11 @@ partial class Studio{
  bool postPage=kind=="公众号成稿"||kind=="小红书发布稿"||kind=="发布配图";
  Show("RevisePanel",postPage&&PublicationMode(j)&&!example);
  T("RevisionStatus").Text=j.Medium=="小红书图文"?"例如：给第二张卡补充会议中提到的具体案例。":"例如：把开头改得更直接，第二节换成对应的实景照片。";
- selectedHtml=null;
+ selectedWeChat=null;
  selected=kind=="总结"?j.SummaryDocument():text;
  B("Copy").Content="复制";
  if(kind=="公众号成稿"){
-  selected=j.Post.Body;selectedHtml=Writing.HtmlClipboard(Writing.ArticleHtml(selected));B("Copy").Content="复制排版正文";
+  selected=j.Post.Body;selectedWeChat=j.Post;B("Copy").Content="复制排版图文";
  }else if(kind=="小红书发布稿"){
   selected=j.Post.Title+"\n\n"+j.Post.Body;B("Copy").Content="复制发布文案";
  }
@@ -454,20 +457,26 @@ partial class Studio{
  AddMeetingHighlights(doc,j);
  text=j.Notes.Render(j.MeetingPoints,false,topic=>"\u001e"+j.Notes.Topics.IndexOf(topic));
  }
- var illustrated=new HashSet<string>();
- foreach(var line in text.Replace("\r","").Split('\n')){
+ bool wechat=kind=="公众号成稿";
+ if(wechat){
+  AddReaderLine(doc.Blocks,"# "+j.Post.Title,false);
+  if(j.Post.Digest!="")AddReaderLine(doc.Blocks,"**摘要**　"+j.Post.Digest,false);
+  text=j.Post.Body;
+ }
+ var placements=wechat?ArticlePhotos.Placements(text,j.Post.Photos):null;
+ var lines=text.Replace("\r","").Split('\n');
+ for(int i=0;i<lines.Length;i++){
+ var line=lines[i];
  int topicIndex;
  if(kind=="总结"&&j.Notes!=null&&line.StartsWith("\u001e",StringComparison.Ordinal)&&
  int.TryParse(line.Substring(1),out topicIndex)&&topicIndex>=0&&topicIndex<j.Notes.Topics.Count){
  AddTopicPictures(doc,j,j.Notes.Topics[topicIndex]);continue;
  }
  if(line.Trim()!="")AddReaderLine(doc.Blocks,line,kind=="总结");
- if(kind=="公众号成稿"){
-  var heading=Regex.Match(line.Trim(),@"^#{1,6}\s+(.+)$");
-  if(heading.Success&&illustrated.Add(heading.Groups[1].Value))foreach(var photo in j.Post.Photos.Where(item=>item.Heading==heading.Groups[1].Value)){
-   var card=new StackPanel{Margin=new Thickness(0,4,0,12)};
-   AddArticlePhoto(card,photo,false);doc.Blocks.Add(new BlockUIContainer(card));
-  }
+ int photoIndex;
+ if(placements!=null&&placements.TryGetValue(i,out photoIndex)){
+  var card=new StackPanel{Margin=new Thickness(0,4,0,12)};
+  AddArticlePhoto(card,j.Post.Photos[photoIndex],false);doc.Blocks.Add(new BlockUIContainer(card));
  }
  }
  r.Document=doc;r.ScrollToHome();

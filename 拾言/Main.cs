@@ -77,7 +77,7 @@ partial class Studio{
  B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
  B("Copy").Click+=(s,e)=>{
  if(string.IsNullOrEmpty(selected))return;
- CopyText(selected,selectedHtml);
+ CopyText(selected,selectedWeChat==null?null:Writing.WeChatClipboard(selectedWeChat));
  Notify("已复制当前页内容。");
  };
  B("Revise").Click+=async(s,e)=>await RevisePublication();
@@ -104,34 +104,42 @@ partial class Studio{
   bool wechat=job.Medium=="微信公众号";
   button.IsEnabled=false;
   B("Revise").IsEnabled=false;
+  F<WrapPanel>("Tabs").IsEnabled=false;
   try{
    var post=job.Post;
    string dir=await Task.Run(()=>Flow.Export(job));
    CopyText(wechat?post.Body:post.Title+"\n\n"+post.Body,
-    wechat?Writing.HtmlClipboard(Writing.ArticleHtml(post.Body)):null);
+    wechat?Writing.WeChatClipboard(post):null);
    Process.Start(new ProcessStartInfo(wechat?"https://mp.weixin.qq.com/":"https://creator.xiaohongshu.com/"){UseShellExecute=true});
    OpenFolder(dir);
-   Notify("已复制正文并打开素材目录和平台后台。请在平台登录、上传素材并确认发布。");
+   Notify(wechat?"已复制排版图文。粘贴后请预览，若图片未带入，可按排版文件的位置从素材目录上传。":
+    "已复制正文并打开素材目录和平台后台。请在平台登录、上传素材并确认发布。");
   }catch(Exception ex){Error(ex.Message);}
-  finally{button.IsEnabled=true;B("Revise").IsEnabled=true;}
+  finally{button.IsEnabled=true;B("Revise").IsEnabled=true;F<WrapPanel>("Tabs").IsEnabled=true;}
  }
- async Task RevisePublication(){
+ async Task RevisePublication(bool picturesOnly=false){
   var job=current;
   string instruction=Box("Revision").Text.Trim();
   if(job==null||job.Post==null||!PublicationMode(job)||running!=null)return;
-  if(instruction==""){T("RevisionStatus").Text="先写下你希望修改的内容。";Box("Revision").Focus();return;}
-  if(prefs.Key==""){Config(async()=>{if(current==job)await RevisePublication();});return;}
+  if(!picturesOnly&&instruction==""){T("RevisionStatus").Text="先写下你希望修改的内容。";Box("Revision").Focus();return;}
+  if(prefs.Key==""){Config(async()=>{if(current==job)await RevisePublication(picturesOnly);});return;}
   running=new CancellationTokenSource();
   var ct=running.Token;
   var locked=new[]{"New","OpenDemo","Example","Hist","Settings","Remove","Export","Copy","Back","Tabs","Revise","Revision"};
   foreach(string name in locked)F<FrameworkElement>(name).IsEnabled=false;
   Show("ProgressBox",true);
-  T("Progress").Text="正在根据修改要求生成新版…";
+  T("Progress").Text=picturesOnly?"正在补齐正文配图…":"正在根据修改要求生成新版…";
   string error=null;
   try{
    using(var api=new Deep(prefs,ct)){
-    var post=await Task.Run(()=>Writing.Publish(job,api,
-     message=>w.Dispatcher.Invoke(()=>{T("Progress").Text=message;}),ct,instruction),ct);
+    Action<string> report=message=>w.Dispatcher.Invoke(()=>{T("Progress").Text=message;});
+    var post=await Task.Run(async()=>{
+     if(!picturesOnly)return await Writing.Publish(job,api,report,ct,instruction);
+     var source=job.Post;
+     var illustrated=new PublishedPost{Title=source.Title,Body=source.Body,Digest=source.Digest,Photos=source.Photos};
+     await ArticlePhotos.Fill(illustrated,api,report,ct);
+     return illustrated;
+    },ct);
     ct.ThrowIfCancellationRequested();
     var previous=job.Post;
     var previousTitle=job.Title;
@@ -153,9 +161,9 @@ partial class Studio{
   }
   if(closeAfterRun){w.Close();return;}
   if(error!=null){T("RevisionStatus").Text=error;return;}
-  Box("Revision").Clear();
+  if(!picturesOnly)Box("Revision").Clear();
   View(job,false);History();
-  T("RevisionStatus").Text="新版已保存，可以继续提出修改要求。";
+  T("RevisionStatus").Text=picturesOnly?job.Post.PhotoStatus:"新版已保存，可以继续提出修改要求。";
  }
  void DemoClick(object s,RoutedEventArgs e){View(Example(),true);}
  void OpenFolder(string path){Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo("explorer.exe","\""+path+"\""){UseShellExecute=true});}

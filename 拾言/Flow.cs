@@ -145,13 +145,16 @@ static class Flow{
  if(j.Post!=null){
   var post=j.Post;
   if(j.Medium=="微信公众号"){
-   write("公众号标题.txt",post.Title);write("公众号摘要.txt",post.Digest);write("公众号正文.md",post.Body);
-   write("公众号排版.html","<!doctype html><meta charset=\"utf-8\">"+Writing.ArticleHtml(post.Body,post.Photos));
+   write("公众号标题.txt",post.Title);write("公众号摘要.txt",post.Digest);write("公众号正文.md",Writing.ArticleMarkdown(post));
+   write("公众号排版.html","<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"+
+    "<title>"+System.Net.WebUtility.HtmlEncode(post.Title)+"</title><h1>"+System.Net.WebUtility.HtmlEncode(post.Title)+"</h1>"+
+    Writing.ArticleHtml(post.Body,post.Photos,true));
    var credits=new List<string>();
    for(int i=0;i<post.Photos.Count;i++){
     var photo=post.Photos[i];
     File.WriteAllBytes(Path.Combine(dir,photo.FileName(i)),photo.Bytes());
-    credits.Add(photo.FileName(i)+"  "+photo.Heading+"\n"+photo.Credit+"\n"+photo.Source+"\n"+photo.LicenseUrl);
+    credits.Add(photo.FileName(i)+"  "+photo.Heading+"\n"+photo.Credit+
+     (photo.Source==""?"":"\n"+photo.Source+"\n"+photo.LicenseUrl));
    }
    write("公众号配图来源.txt",string.Join("\n\n",credits));
    File.WriteAllBytes(Path.Combine(dir,"公众号封面.png"),Visuals.PublicationCover(post));

@@ -430,6 +430,34 @@ namespace Shiyan
             }
         }
 
+        internal static byte[] ArticlePointGraphic(string heading,string section)
+        {
+            var points=Regex.Split(Plain(section),@"(?<=[。！？；])|\r?\n")
+                .Select(line=>Regex.Replace(line.Trim(),@"^(?:[-*•]\s+|\d+[.、)]\s*)",""))
+                .Where(line=>line.Length>0).Distinct().Take(3)
+                .Select(line=>line.Length>76?Local.Cut(line,76)+"…":line).ToList();
+            const int width=1080;
+            string title=Local.Cut(Plain(heading),70);
+            using(var measure=new Sheet()){
+                var titleLines=measure.Heading(title,52,900);
+                var rows=points.Select(point=>measure.Wrap(point,36,858)).ToList();
+                int height=132+titleLines.Length*66+rows.Sum(row=>row.Length*52+24);
+                using(var sheet=new Sheet(width,height)){
+                    sheet.Rect(0,0,width,height,Pale);
+                    sheet.Rect(32,28,1016,height-56,White,26);
+                    sheet.Rect(69,67,60,7,Green,3);
+                    sheet.Block(titleLines,68,92,52,66,Ink,true);
+                    int y=102+titleLines.Length*66;
+                    foreach(var row in rows){
+                        sheet.Rect(75,y+16,13,13,Green,6);
+                        sheet.Block(row,105,y,36,52,Ink);
+                        y+=row.Length*52+24;
+                    }
+                    return sheet.Save();
+                }
+            }
+        }
+
         internal static readonly string[] RedThemes={"暖杏杂志","蓝白简报","青绿手帐"};
 
         internal static string RedTheme(string theme)
