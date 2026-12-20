@@ -140,7 +140,7 @@ static class Flow{
   }
   return string.Join("\n",links);
  });
- write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);
+ write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
  if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
  return dir;

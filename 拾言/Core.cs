@@ -20,6 +20,7 @@ public class Job {
  public List<List<MeetingPoint>> PointBatches=new List<List<MeetingPoint>>();
  public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
  public MeetingNotes Notes;
+ public List<HotspotReport> HotspotReports=new List<HotspotReport>();
  public int Target=2000;
  public bool UseHistory, Search, Done;
  public List<string[]> Nodes=new List<string[]>(),Cards=new List<string[]>();
@@ -36,10 +37,13 @@ public class Job {
  if(body==""||Notes==null||string.IsNullOrEmpty(Notes.Title))return body;
  return "# "+Notes.Title+"\n\n"+body;
  }
+ internal string HotspotsDocument(){
+ return string.Join("\n\n",HotspotReports.Select(report=>report.Render(true)));
+ }
  public string Report(){return Report(ClearPointReferences(Summary));}
  internal string Report(string summary){
  var b=new StringBuilder("# "+Title);
- foreach(var p in new[]{new[]{ "分层总结",summary},new[]{"要点清单",PointsDocument()},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",Article},new[]{"热点来源",News},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
+ foreach(var p in new[]{new[]{ "分层总结",summary},new[]{"要点清单",PointsDocument()},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",Article},new[]{"热点来源",News},new[]{"热点追踪",HotspotsDocument()},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
  return b.ToString();
  }
 }
@@ -152,13 +156,24 @@ class Deep : IDisposable{
  return Regex.Replace(text,@"\A\x60{3}(?:markdown|md|json)?\s*|\s*\x60{3}\z","",RegexOptions.IgnoreCase).Trim();
  }
  public async Task<string> Asr(string path){var r=await Call("v1/tools/asr",null,path);if(!r.ContainsKey("text"))throw new IOException("转写服务没有返回文本。");return Local.S(r,"text");}
+ internal async Task<List<HotspotSource>> SearchSources(string query,int count){
+ var result=await Call("v1/tools/search",new{query=query,count=count,need_content=false});
+ var sources=new List<HotspotSource>();
+ foreach(var row in Local.Rows(result,"results")){
+  Uri url;
+  if(!Uri.TryCreate(Local.S(row,"url"),UriKind.Absolute,out url)||
+     (url.Scheme!="https"&&url.Scheme!="http")||url.UserInfo!="")continue;
+  string date=Local.S(row,"date"),excerpt=Local.S(row,"summary");
+  sources.Add(new HotspotSource{Url=url.AbsoluteUri,Title=Local.S(row,"title"),
+   Site=Local.S(row,"site_name"),Date=date==""?Local.S(row,"publish_date"):date,Excerpt=excerpt==""?Local.S(row,"snippet"):excerpt});
+ }
+ return sources;
+ }
  public async Task<string> News(string query){
- var result=await Call("v1/tools/search",new{query=query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),count=6,need_content=false});
+ var sources=await SearchSources(query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),6);
  var b=new StringBuilder();int i=0;
- foreach(var r in Local.Rows(result,"results")){
- var url=Local.S(r,"url");Uri u;
- if(!Uri.TryCreate(url,UriKind.Absolute,out u)||(u.Scheme!="http"&&u.Scheme!="https"))continue;
- b.AppendLine("["+ (++i)+"] "+Local.S(r,"title")+" "+Local.S(r,"publish_date")).AppendLine(url).AppendLine(Local.Cut(Local.S(r,"summary"),520)).AppendLine();}
+ foreach(var source in sources)
+ b.AppendLine("["+ (++i)+"] "+source.Title+" "+source.Date).AppendLine(source.Url).AppendLine(Local.Cut(source.Excerpt,520)).AppendLine();
  return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:"本次未检索到相关来源，请勿杜撰热点。";
  }
 }

@@ -96,14 +96,84 @@ partial class Studio{
  if(first==null)first=btn;
  }
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
- if(job.Notes!=null&&job.Notes.Topics.Count>0)
+ if(job.Notes!=null&&job.Notes.Topics.Count>0){
+ Act(tabs,"热点追踪").Click+=(s,e)=>HotspotDialog(job,demo);
  Act(tabs,"视频").Click+=(s,e)=>VideoDialog(job);
+ }
  Act(tabs,"带回编辑").Click+=(s,e)=>{
  if((Box("Input").Text.Length>0||draft.Paths.Count>0)&&Box("Input").Text!=job.Raw&&!Yes("使用这份对话替换编辑框中的草稿？"))return;
  Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
+ void HotspotDialog(Job job,bool demo){
+ if(prefs.Key==""){Config();if(prefs.Key=="")return;}
+ var pane=new StackPanel();
+ var dialog=Modal("热点追踪",pane,650);
+ Caption(pane,"从一个纪要议题提取重点，搜索近 30 天的公开动态。");
+ var topics=new ComboBox{ItemsSource=job.Notes.Topics,DisplayMemberPath="Title",SelectedIndex=0,
+  Height=38,Padding=new Thickness(8)};
+ pane.Children.Add(topics);
+ var status=Caption(pane,"");
+ var result=Edit(pane,"",260);result.IsReadOnly=true;
+ var links=new StackPanel();pane.Children.Add(links);
+ var bar=Actions(pane);
+ var copy=Act(bar,"复制总结");
+ var run=Act(bar,"开始追踪",true);
+ var close=Act(bar,"关闭");
+ CancellationTokenSource active=null;
+ HotspotReport shown=null;
+ Action show=()=>{
+  shown=job.HotspotReports.FirstOrDefault(report=>report.TopicIndex==topics.SelectedIndex);
+  result.Text=shown==null?"":shown.Render(false);
+  links.Children.Clear();
+  copy.IsEnabled=shown!=null;
+  status.Text=shown==null?"选择议题后点击「开始追踪」":"已保存上次追踪结果";
+  if(shown==null||shown.Sources.Count==0)return;
+  Caption(links,"公开来源");
+  foreach(var source in shown.Sources){
+   var item=source;
+   var button=new Button{Content=new TextBlock{Text=item.Date+"  "+item.Title,TextWrapping=TextWrapping.Wrap},
+    Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
+    HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
+   button.Click+=(s,e)=>{
+    try{Process.Start(new ProcessStartInfo(item.Url){UseShellExecute=true});}
+    catch(Exception error){status.Text=error.Message;}
+   };
+   links.Children.Add(button);
+  }
+ };
+ topics.SelectionChanged+=(s,e)=>show();
+ copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制总结和来源。";}};
+ run.Click+=async(s,e)=>{
+  if(active!=null||topics.SelectedIndex<0)return;
+  int topicIndex=topics.SelectedIndex;
+  var cancel=new CancellationTokenSource();active=cancel;
+  topics.IsEnabled=run.IsEnabled=false;close.Content="取消";
+  try{
+   HotspotReport report;
+   using(var api=new Deep(prefs,cancel.Token))
+    report=await Hotspots.Run(job,topicIndex,api,DateTime.Today,message=>status.Text=message,cancel.Token);
+   cancel.Token.ThrowIfCancellationRequested();
+   var previous=job.HotspotReports;
+   job.HotspotReports=previous.Where(item=>item.TopicIndex!=topicIndex).Concat(new[]{report}).ToList();
+   try{if(!demo)Local.Write(Local.Place(job),job);}
+   catch{job.HotspotReports=previous;throw;}
+   show();
+   status.Text=demo?"示例已完成。":"追踪已完成，并保存到本地记录。";
+  }catch(OperationCanceledException){status.Text="已取消。";}
+  catch(Exception error){status.Text="追踪失败："+error.Message;}
+  finally{
+   active=null;cancel.Dispose();
+   topics.IsEnabled=run.IsEnabled=true;close.Content="关闭";
+  }
+ };
+ close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
+ dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
+ show();
+ dialog.ShowDialog();
+ }
+
  void VideoDialog(Job job){
  if(prefs.Key==""){Config();if(prefs.Key=="")return;}
  var pane=new StackPanel();
