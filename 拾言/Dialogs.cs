@@ -86,7 +86,7 @@ partial class Studio{
  if(job.Nodes.Count>0){
  pages.Add("结构图",job.MapTitle+"\n"+string.Join("\n",job.Nodes.Select(t=>t[0]+"："+t[1]))+"\n\n"+job.Prompt);
  pages.Add("图文卡",string.Join("\n\n",job.Cards.Select(k=>k[0]+"\n"+k[1])));}
- pages.Add("文章",job.Article);pages.Add("热点",job.News);pages.Add("文稿",job.Clean);pages.Add("原文",job.Raw);
+ pages.Add("文章",job.Article);pages.Add("热点",job.News);pages.Add("原文",job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
@@ -106,17 +106,23 @@ partial class Studio{
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
+ ComboBox TopicPicker(Job job){
+ var titles=job.Notes.Topics.Select((topic,index)=>string.IsNullOrWhiteSpace(topic.Title)?
+  "议题 "+(index+1):topic.Title).ToArray();
+ return new ComboBox{ItemsSource=titles,SelectedIndex=0,Height=38,Padding=new Thickness(8),
+  Foreground=Paint("#183C33")};
+ }
+
  void HotspotDialog(Job job,bool demo){
  if(prefs.Key==""){Config();if(prefs.Key=="")return;}
  var pane=new StackPanel();
  var dialog=Modal("热点追踪",pane,650);
  Caption(pane,"从一个纪要议题提取重点，搜索近 30 天的公开动态。");
- var topics=new ComboBox{ItemsSource=job.Notes.Topics,DisplayMemberPath="Title",SelectedIndex=0,
-  Height=38,Padding=new Thickness(8)};
+ var topics=TopicPicker(job);
  pane.Children.Add(topics);
  Caption(pane,"追踪范围");
- var scopes=new ComboBox{ItemsSource=Hotspots.Scopes,DisplayMemberPath="Name",SelectedIndex=0,
-  Height=38,Padding=new Thickness(8)};
+ var scopes=new ComboBox{ItemsSource=Hotspots.Scopes.Select(scope=>scope.Name).ToArray(),SelectedIndex=0,
+  Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
  pane.Children.Add(scopes);
  var platforms=new Expander{Header="查看这一范围的来源平台",Margin=new Thickness(0,8,0,0)};
  var platformLinks=new WrapPanel();platforms.Content=platformLinks;pane.Children.Add(platforms);
@@ -136,7 +142,8 @@ partial class Studio{
   catch(Exception error){status.Text=error.Message;}
  };
  Action show=()=>{
-  var scope=(HotspotScope)scopes.SelectedItem;
+  if(scopes.SelectedIndex<0)return;
+  var scope=Hotspots.Scopes[scopes.SelectedIndex];
   platformLinks.Children.Clear();
   foreach(var platform in scope.Platforms){
    var item=platform;
@@ -165,9 +172,9 @@ partial class Studio{
  trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
  copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制总结和来源。";}};
  run.Click+=async(s,e)=>{
-  if(active!=null||topics.SelectedIndex<0)return;
+  if(active!=null||topics.SelectedIndex<0||scopes.SelectedIndex<0)return;
   int topicIndex=topics.SelectedIndex;
-  var scope=(HotspotScope)scopes.SelectedItem;
+  var scope=Hotspots.Scopes[scopes.SelectedIndex];
   var cancel=new CancellationTokenSource();active=cancel;
   topics.IsEnabled=scopes.IsEnabled=run.IsEnabled=false;close.Content="取消";
   try{
@@ -201,8 +208,7 @@ partial class Studio{
  var pane=new StackPanel();
  var dialog=Modal("生成竖屏视频",pane,650);
  Caption(pane,"选一个会议议题。脚本和配音使用已配置的 DeepSeek，视频在本机合成。");
- var topics=new ComboBox{ItemsSource=job.Notes.Topics,DisplayMemberPath="Title",SelectedIndex=0,
- Height=38,Padding=new Thickness(8)};
+ var topics=TopicPicker(job);
  pane.Children.Add(topics);
  var preview=Edit(pane,"",280);preview.IsReadOnly=true;preview.Margin=new Thickness(0,10,0,0);
  var status=Caption(pane,"先生成脚本，再检查每幕画面文字和旁白。");
@@ -229,8 +235,8 @@ partial class Studio{
   if(picker.ShowDialog(dialog)==true){encoder=picker.FileName;status.Text="已选择 FFmpeg。";}
  };
  generate.Click+=async(s,e)=>{
-  var topic=topics.SelectedItem as MeetingTopic;
-  if(topic==null||active!=null)return;
+  if(topics.SelectedIndex<0||active!=null)return;
+  var topic=job.Notes.Topics[topics.SelectedIndex];
   var cancel=new CancellationTokenSource();active=cancel;refresh();
   status.Text="正在生成脚本…";
   try{

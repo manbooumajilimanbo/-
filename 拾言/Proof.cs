@@ -71,6 +71,14 @@ partial class Studio{
  };
  dialog(Config,"settings");dialog(Options,"medium");dialog(Expand,"fulltext");
  View(Example(),true);Snap("report");
+ var picker=TopicPicker(current);
+ if(picker.Items.Count!=current.Notes.Topics.Count||
+   !picker.Items.Cast<string>().SequenceEqual(current.Notes.Topics.Select(topic=>topic.Title))||
+   (string)picker.SelectedItem!=current.Notes.Topics[0].Title)
+  throw new Exception("visible meeting topic choices");
+ if(F<WrapPanel>("Tabs").Children.OfType<Button>().Any(button=>(string)button.Content=="文稿")||
+   !F<WrapPanel>("Tabs").Children.OfType<Button>().Any(button=>(string)button.Content=="原文"))
+  throw new Exception("transcript results tabs");
  var temp=Flow.Export(current);
  if(Directory.GetFiles(temp,"*.png").Length<4)throw new Exception("pictures");
  var sample=Path.Combine(Local.Root,"sample.wav");
