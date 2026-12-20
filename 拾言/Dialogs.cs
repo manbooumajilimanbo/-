@@ -114,20 +114,40 @@ partial class Studio{
  var topics=new ComboBox{ItemsSource=job.Notes.Topics,DisplayMemberPath="Title",SelectedIndex=0,
   Height=38,Padding=new Thickness(8)};
  pane.Children.Add(topics);
+ Caption(pane,"追踪范围");
+ var scopes=new ComboBox{ItemsSource=Hotspots.Scopes,DisplayMemberPath="Name",SelectedIndex=0,
+  Height=38,Padding=new Thickness(8)};
+ pane.Children.Add(scopes);
+ var platforms=new Expander{Header="查看这一范围的来源平台",Margin=new Thickness(0,8,0,0)};
+ var platformLinks=new WrapPanel();platforms.Content=platformLinks;pane.Children.Add(platforms);
  var status=Caption(pane,"");
  var result=Edit(pane,"",260);result.IsReadOnly=true;
  var links=new StackPanel();pane.Children.Add(links);
  var bar=Actions(pane);
+ var trends=Act(bar,"Google Trends");
+ trends.ToolTip="在浏览器查看关键词近一个月的搜索热度";
  var copy=Act(bar,"复制总结");
  var run=Act(bar,"开始追踪",true);
  var close=Act(bar,"关闭");
  CancellationTokenSource active=null;
  HotspotReport shown=null;
+ Action<string> open=url=>{
+  try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+  catch(Exception error){status.Text=error.Message;}
+ };
  Action show=()=>{
-  shown=job.HotspotReports.FirstOrDefault(report=>report.TopicIndex==topics.SelectedIndex);
+  var scope=(HotspotScope)scopes.SelectedItem;
+  platformLinks.Children.Clear();
+  foreach(var platform in scope.Platforms){
+   var item=platform;
+   Act(platformLinks,item.Name).Click+=(s,e)=>open(item.Url);
+  }
+  shown=job.HotspotReports.LastOrDefault(report=>report.TopicIndex==topics.SelectedIndex&&report.ScopeId==scope.Id);
+  if(shown==null&&scope==Hotspots.Scopes[0])
+   shown=job.HotspotReports.LastOrDefault(report=>report.TopicIndex==topics.SelectedIndex&&string.IsNullOrEmpty(report.ScopeId));
   result.Text=shown==null?"":shown.Render(false);
   links.Children.Clear();
-  copy.IsEnabled=shown!=null;
+  copy.IsEnabled=trends.IsEnabled=shown!=null;
   status.Text=shown==null?"选择议题后点击「开始追踪」":"已保存上次追踪结果";
   if(shown==null||shown.Sources.Count==0)return;
   Caption(links,"公开来源");
@@ -136,27 +156,29 @@ partial class Studio{
    var button=new Button{Content=new TextBlock{Text=item.Date+"  "+item.Title,TextWrapping=TextWrapping.Wrap},
     Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
     HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
-   button.Click+=(s,e)=>{
-    try{Process.Start(new ProcessStartInfo(item.Url){UseShellExecute=true});}
-    catch(Exception error){status.Text=error.Message;}
-   };
+   button.Click+=(s,e)=>open(item.Url);
    links.Children.Add(button);
   }
  };
  topics.SelectionChanged+=(s,e)=>show();
+ scopes.SelectionChanged+=(s,e)=>show();
+ trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
  copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制总结和来源。";}};
  run.Click+=async(s,e)=>{
   if(active!=null||topics.SelectedIndex<0)return;
   int topicIndex=topics.SelectedIndex;
+  var scope=(HotspotScope)scopes.SelectedItem;
   var cancel=new CancellationTokenSource();active=cancel;
-  topics.IsEnabled=run.IsEnabled=false;close.Content="取消";
+  topics.IsEnabled=scopes.IsEnabled=run.IsEnabled=false;close.Content="取消";
   try{
    HotspotReport report;
    using(var api=new Deep(prefs,cancel.Token))
-    report=await Hotspots.Run(job,topicIndex,api,DateTime.Today,message=>status.Text=message,cancel.Token);
+    report=await Hotspots.Run(job,topicIndex,scope,api,DateTime.Today,message=>status.Text=message,cancel.Token);
    cancel.Token.ThrowIfCancellationRequested();
    var previous=job.HotspotReports;
-   job.HotspotReports=previous.Where(item=>item.TopicIndex!=topicIndex).Concat(new[]{report}).ToList();
+   job.HotspotReports=previous.Where(item=>item.TopicIndex!=topicIndex||
+    (item.ScopeId!=scope.Id&&!(scope==Hotspots.Scopes[0]&&string.IsNullOrEmpty(item.ScopeId))))
+    .Concat(new[]{report}).ToList();
    try{if(!demo)Local.Write(Local.Place(job),job);}
    catch{job.HotspotReports=previous;throw;}
    show();
@@ -165,7 +187,7 @@ partial class Studio{
   catch(Exception error){status.Text="追踪失败："+error.Message;}
   finally{
    active=null;cancel.Dispose();
-   topics.IsEnabled=run.IsEnabled=true;close.Content="关闭";
+   topics.IsEnabled=scopes.IsEnabled=run.IsEnabled=true;close.Content="关闭";
   }
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
