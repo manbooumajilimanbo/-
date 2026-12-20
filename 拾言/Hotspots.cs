@@ -26,12 +26,9 @@ public sealed class HotspotReport{
  internal string Render(bool links){
   var text=new StringBuilder((links?"### ":"")+Topic);
   string heading=links?"#### ":"";
-  text.AppendLine().AppendLine().AppendLine(heading+"会议背景").AppendLine(Point)
-   .AppendLine().AppendLine(heading+(Kind=="schedule"?"时间与节点":Kind=="concept"?"概念与应用":"查到的资料")).AppendLine(Update);
-  if(Impact!="")text.AppendLine().AppendLine(heading+"影响到谁").AppendLine(Impact);
-  if(Connection!="")text.AppendLine().AppendLine(heading+"对项目的参考").AppendLine(Connection);
-  text.AppendLine().AppendLine("检索日期 "+CheckedOn+(Kind==""?"　范围 近 30 天":"")+"　关键词 "+Query);
-  if(ScopeName!="")text.AppendLine("来源范围 "+ScopeName);
+  text.AppendLine().AppendLine()
+   .AppendLine(heading+(Kind=="schedule"?"时间与节点":Kind=="concept"?"概念与应用":"查到的资料")).AppendLine(Update);
+  text.AppendLine().AppendLine("检索日期 "+CheckedOn);
   if(links&&Sources.Count>0){
    text.AppendLine().AppendLine("#### 参考来源");
    foreach(var source in Sources)
@@ -49,10 +46,10 @@ static class Hotspots{
   "kind 用 schedule（时间节点）、concept（概念解释）、research（其他调研）之一。ids 只引用支持该主题的要点编号。输出 JSON：{\"topics\":[{\"title\":\"可检索的主题\",\"kind\":\"concept\",\"query\":\"公开搜索词\",\"ids\":[1,2]}]}。";
 
  const string ReviewPrompt=
-  "根据输入问题、会议背景和公开搜索摘要，用简短中文回答，最多引用 3 个直接相关来源。只引用输入里的来源编号。不要把会议内的暂定安排混写成外部事实。"+
+  "直接根据选中的问题和公开搜索摘要，用简短中文回答，最多引用 3 个直接相关来源。只引用输入里的来源编号。"+
   "时间类：优先赛事主办方、学校通知和官方公告，分清活动、年份、地区及报名、申报、评审等节点。往年资料可以解释流程，必须明确是历史情况。缺少本届正式日期时明确说明，不能拿别校或往年的时间替代。"+
-  "概念类：讲明定义、区别及商业或实践用途；可以使用较早但仍有效的可靠资料，优先官方、课程或原始研究。其他类：说明事实、适用条件和项目价值。"+
-  "没有可核对的直接相关资料时 ids 返回空数组。update 简明回答问题，connection 用一句给项目的参考。输出 JSON：{\"ids\":[1],\"update\":\"简短回答\",\"connection\":\"对项目的参考\"}。";
+  "概念类：讲明定义、区别及商业或实践用途；可以使用较早但仍有效的可靠资料，优先官方、课程或原始研究。其他类：说明查到的事实和适用条件。"+
+  "没有可核对的直接相关资料时 ids 返回空数组。update 简明回答问题。输出 JSON：{\"ids\":[1],\"update\":\"简短回答\"}。";
 
  sealed class Candidates{
   public Candidates(){}
@@ -61,7 +58,7 @@ static class Hotspots{
  sealed class Review{
   public Review(){}
   public List<int> Ids=new List<int>();
-  public string Update="",Connection="";
+  public string Update="";
  }
 
  internal static string TrendsUrl(string query){
@@ -96,13 +93,8 @@ static class Hotspots{
   return topics;
  }
 
- internal static async Task<HotspotReport> Run(Job job,HotspotTopic topic,Deep api,DateTime today,Action<string> status,CancellationToken ct){
-  var redact=MeetingNotes.Anonymizer(job.MeetingPoints);
-  var pointIds=new HashSet<int>(topic.Ids);
-  var points=job.MeetingPoints.Where(p=>pointIds.Contains(p.Id)).OrderBy(p=>p.Id)
-   .Select(p=>Clean(redact(p.Text),160)).Where(p=>p!="").ToList();
-  if(points.Count==0)throw new IOException("这个搜索主题没有对应的纪要内容，请重新提取。");
-  var report=new HotspotReport{Topic=topic.Title,Kind=topic.Kind,Query=topic.Query,Point=string.Join(" \n",points),
+ internal static async Task<HotspotReport> Run(HotspotTopic topic,Deep api,DateTime today,Action<string> status,CancellationToken ct){
+  var report=new HotspotReport{Topic=topic.Title,Kind=topic.Kind,Query=topic.Query,
    CheckedOn=today.ToString("yyyy-MM-dd"),Update="未找到足以回答这个问题的公开资料。"};
   ct.ThrowIfCancellationRequested();
   status("正在搜索公开资料…");
@@ -111,17 +103,16 @@ static class Hotspots{
 
   ct.ThrowIfCancellationRequested();
   status("正在核对来源并整理答案…");
-  var material=new{Question=topic.Title,Kind=topic.Kind,Today=today.ToString("yyyy-MM-dd"),MeetingPoints=points,
+  var material=new{Question=topic.Title,Kind=topic.Kind,Today=today.ToString("yyyy-MM-dd"),
    Sources=sources.Select((s,i)=>new{Id=i+1,s.Title,s.Date,s.Site,s.Url,s.Excerpt})};
   var review=Local.Json().Deserialize<Review>(await api.Chat(ReviewPrompt,Local.Json().Serialize(material),true));
   if(review==null||review.Ids==null)throw new IOException("追踪结果格式不完整，请重试。");
   if(review.Ids.Count==0)return report;
   if(review.Ids.Any(id=>id<1||id>sources.Count))throw new IOException("追踪结果引用了无效来源，请重试。");
-  var update=Clean(redact(review.Update),410);
+  var update=Clean(review.Update,410);
   if(update=="")throw new IOException("追踪结果缺少说明，请重试。");
   report.Sources=review.Ids.Distinct().Take(3).Select(id=>sources[id-1]).ToList();
   report.Update=update;
-  report.Connection=Clean(redact(review.Connection),180);
   return report;
  }
 

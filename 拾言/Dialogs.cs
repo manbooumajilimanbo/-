@@ -117,7 +117,7 @@ partial class Studio{
  if(prefs.Key==""){Config();if(prefs.Key=="")return;}
  var pane=new StackPanel();
  var dialog=Modal("热点追踪",pane,650);
- Caption(pane,"从整份纪要提炼可查的问题，例如竞赛时间、关键术语或技术应用。");
+ Caption(pane,"从纪要提取的关键主题");
  var topics=new ComboBox{Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
  pane.Children.Add(topics);
  var status=Caption(pane,"");
@@ -191,7 +191,7 @@ partial class Studio{
   if(topics.SelectedIndex<0)return;
   var topic=job.HotspotTopics[topics.SelectedIndex];
   await operate(async(api,ct)=>{
-   var report=await Hotspots.Run(job,topic,api,DateTime.Today,message=>status.Text=message,ct);
+   var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct);
    ct.ThrowIfCancellationRequested();
    var previous=job.HotspotReports;
    job.HotspotReports=previous.Where(item=>item.Kind==""||item.Topic!=topic.Title).Concat(new[]{report}).ToList();
