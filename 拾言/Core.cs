@@ -21,6 +21,17 @@ public class Job {
  public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
  public MeetingNotes Notes;
  public PublishedPost Post;
+ public string RedTheme="暖杏杂志";
+ public List<string> PublishTopics=new List<string>();
+ public bool FindPhotos=true;
+
+ internal List<string> WritingTopics(){
+  var redact=MeetingNotes.Anonymizer(MeetingPoints);
+  return (Notes==null?Enumerable.Empty<string>():Notes.Topics.Select(topic=>topic.Title))
+   .Concat(MeetingPoints.Select(point=>point.Text)).Concat(PublishTopics)
+   .Select(value=>Local.Cut(redact(value),100)).Where(value=>!string.IsNullOrWhiteSpace(value))
+   .Distinct().ToList();
+ }
  public List<HotspotReport> HotspotReports=new List<HotspotReport>();
  public List<HotspotTopic> HotspotTopics=new List<HotspotTopic>();
  public int Target=2000;

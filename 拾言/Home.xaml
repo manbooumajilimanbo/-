@@ -63,11 +63,21 @@
 <Button Name="OpenDemo" Content="看看整理效果   →" HorizontalAlignment="Left" Padding="0,3" Margin="0,14,0,0" Foreground="#08755E" FontWeight="Bold"/></StackPanel>
 </Grid>
 </Border>
-<Grid Name="Results" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+<Grid Name="Results" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <WrapPanel Name="Tabs" Margin="0,0,0,6"/>
 <Border Grid.Row="1" Background="White" CornerRadius="13" BorderBrush="#DFE6E1" BorderThickness="1" Padding="3,5">
 <Grid><ScrollViewer Name="ContentScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="Images" Margin="15,6,15,10"/></ScrollViewer>
 <RichTextBox Name="Reader" BorderThickness="0" Background="White" FontSize="15" IsReadOnly="True" VerticalScrollBarVisibility="Auto" IsDocumentEnabled="False" Margin="9,5"/></Grid></Border>
+<Border Name="RevisePanel" Grid.Row="2" Visibility="Collapsed" Background="#EDF6EF" BorderBrush="#D5E7DA" BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,8,0,0">
+<StackPanel>
+<TextBlock Text="继续修改" FontWeight="Bold" Margin="0,0,0,5"/>
+<DockPanel>
+<Button Name="Revise" DockPanel.Dock="Right" Style="{StaticResource Go}" Content="生成新版" Margin="8,0,0,0"/>
+<TextBox Name="Revision" Background="White" BorderBrush="#D5E7DA" BorderThickness="1" AutomationProperties.Name="修改要求" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="80" VerticalScrollBarVisibility="Auto" Padding="8,5"/>
+</DockPanel>
+<TextBlock Name="RevisionStatus" Margin="0,4,0,0" Foreground="#426359" TextWrapping="Wrap"/>
+</StackPanel>
+</Border>
 </Grid>
 </Grid>
 <Grid Grid.Row="2" Margin="0,13"><StackPanel>

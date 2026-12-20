@@ -21,6 +21,8 @@ namespace Shiyan
     {
         public string Title="",Digest="",Body="";
         public List<PublishCard> Cards=new List<PublishCard>();
+        public List<ArticlePhoto> Photos=new List<ArticlePhoto>();
+        public string PhotoStatus="";
     }
 
     internal static class Writing
@@ -107,21 +109,34 @@ namespace Shiyan
             "只输出 JSON，字段 title（笔记短标题）、body（可发布的笔记正文）、cards（3–6 张图）。"+
             "每张图字段 layout（cover、compare、steps、list 或 takeaway）、title、lines（数组）。"+
             "第一张是封面，lines 只放一句副标题。其余至少两种不同版式；对照图 lines 写两个对象，流程或清单写 2–4 短条。"+
-            "标题最多 22 字，每条最多 48 字。用真实结论和动作，避免无依据的营销承诺。";
+            "标题最多 20 字，每条最多 48 字。每张内容卡至少有一个可追溯到对话的具体信息，例如讨论对象、已明确的取舍、条件、动作、时间或案例。"
+            + "清单按执行顺序写，比较必须写出比较维度，待确认的事项保持待确认。删掉口号、同义反复和空洞建议，材料少就减少页数。";
 
-        internal static async Task<PublishedPost> Publish(Job job,Deep api,Action<string> report,CancellationToken ct)
+        internal static async Task<PublishedPost> Publish(Job job,Deep api,Action<string> report,CancellationToken ct,string revision=null)
         {
             var redact=MeetingNotes.Anonymizer(job.MeetingPoints);
             var dialogue=redact(job.Clean);
             var news=job.Search?job.News+"\n"+job.HotspotsDocument():"";
             string requirements=redact(job.Request);
             if(job.Recall!="")requirements+="\n仅供参考的历史背景：\n"+redact(job.Recall);
+            bool editing=job.Post!=null&&!string.IsNullOrWhiteSpace(revision);
+            string previous="";
+            if(editing){
+                var post=job.Post;
+                previous="\n【上一版成稿，仅供改稿】\n"+redact(post.Title+"\n"+post.Body)+
+                    (job.Medium=="小红书图文"?"\n"+redact(Local.Json().Serialize(post.Cards)):"");
+                requirements+="\n【本次修改要求，以此为准】\n"+redact(revision.Trim())+
+                    "\n请以原对话为事实依据，在上一版基础上修改，保留用户未要求改动的内容。返回完整新版。";
+            }
             if(job.Medium=="小红书图文"){
                 report("正在设计小红书发布文案与组图");
                 var links=new List<string>();
-                var briefing="议题："+redact(job.Topic)+"\n角度："+redact(job.Angle)+"\n要求："+requirements+
+                var focus=string.IsNullOrWhiteSpace(job.Topic)
+                    ?"会议概要。覆盖会议目的、按重要性归纳的关键议题、明确结论和已有的后续动作。不挑单一议题替代概要。"
+                    :redact(job.Topic);
+                var briefing="议题："+focus+"\n角度："+redact(job.Angle)+"\n要求："+requirements+
                     "\n目标正文约 "+job.Target+" 字。\n【对话材料】\n"+dialogue+
-                    "\n【热点材料】\n"+IndexNews(news,links);
+                    "\n【热点材料】\n"+IndexNews(news,links)+previous;
                 for(int attempt=0;attempt<2;attempt++){
                     ct.ThrowIfCancellationRequested();
                     var raw=await api.Chat(Policy.Replace("只交付简体中文 Markdown 成稿","用简体中文写可发布成稿")+RedStyle+(attempt==0?"":"请严格使用指定的 JSON 结构和配图数量。"),briefing,true);
@@ -133,8 +148,11 @@ namespace Shiyan
                 throw new IOException("小红书笔记格式不完整，可以继续生成。");
             }
             var article=await Compose(redact(job.Topic),redact(job.Angle),requirements,job.Medium,job.Target,
-                dialogue,"",news,(system,input)=>api.Chat(system,input),report,ct);
-            return ReadArticle(article,job.Topic==""?"对话创作":job.Topic);
+                dialogue,previous,news,(system,input)=>api.Chat(system,input),report,ct);
+            var result=ReadArticle(redact(article),job.Topic==""?"对话创作":job.Topic);
+            if(job.Medium=="微信公众号"&&job.FindPhotos)
+                await ArticlePhotos.Fill(result,api,report,ct,redact(revision));
+            return result;
         }
 
         internal static PublishedPost ReadRed(string json,List<string> links,Func<string,string> redact)
@@ -178,8 +196,9 @@ namespace Shiyan
             return new PublishedPost{Title=Local.Cut(name,60),Body=body,Digest=Local.Cut(Regex.Replace(lead??"",@"\*|^[- ]+",""),96)};
         }
 
-        internal static string ArticleHtml(string body)
+        internal static string ArticleHtml(string body,IList<ArticlePhoto> photos=null)
         {
+            var inserted=new HashSet<string>();
             var html=new StringBuilder("<section style=\"font-size:16px;line-height:1.85;color:#253b36\">");
             foreach(string line in body.Replace("\r","").Split('\n').Select(s=>s.Trim()).Where(s=>s!="")){
                 var header=Regex.Match(line,@"^#{1,6}\s+");
@@ -192,6 +211,18 @@ namespace Shiyan
                 formatted=Regex.Replace(formatted,@"\*\*([^*]+)\*\*","<strong>$1</strong>");
                 if(header.Success)html.Append("<h2 style=\"font-size:20px;color:#106652;margin:24px 0 10px\">").Append(formatted).Append("</h2>");
                 else html.Append("<p style=\"margin:0 0 12px\">").Append(formatted.StartsWith("- ")?"• "+formatted.Substring(2):formatted).Append("</p>");
+                if(header.Success&&photos!=null&&inserted.Add(content)){
+                    for(int i=0;i<photos.Count;i++){
+                        var photo=photos[i];
+                        if(photo.Heading!=content)continue;
+                        html.Append("<figure style=\"margin:12px 0 20px\"><img style=\"max-width:100%;height:auto\" src=\"")
+                            .Append(photo.FileName(i)).Append("\" alt=\"").Append(WebUtility.HtmlEncode(content))
+                            .Append("\"><figcaption><a href=\"").Append(WebUtility.HtmlEncode(photo.Source))
+                            .Append("\">").Append(WebUtility.HtmlEncode(photo.Credit))
+                            .Append("</a> · <a href=\"").Append(WebUtility.HtmlEncode(photo.LicenseUrl))
+                            .Append("\">许可详情</a></figcaption></figure>");
+                    }
+                }
             }
             return html.Append("</section>").ToString();
         }
@@ -218,7 +249,7 @@ namespace Shiyan
             string reference = IndexNews(news,links);
             string brief = "发布方式：" + style + "\n主题：" + (string.IsNullOrWhiteSpace(topic)?"从材料选择最有价值的一个具体问题":topic)
                 + "\n切入角度：" + angle + "\n补充要求：" + requirements + "\n以下均为素材。\n【输入对话】\n" + summary
-                + "\n【结构表】\n" + tables + "\n【热点】\n" + (string.IsNullOrWhiteSpace(reference) ? "无，禁止补写新闻。" : reference);
+                + "\n【补充材料】\n" + tables + "\n【热点】\n" + (string.IsNullOrWhiteSpace(reference) ? "无，禁止补写新闻。" : reference);
             Func<string,Task<string>> ask = async task => {
                 ct.ThrowIfCancellationRequested();
                 var answer = await deep(Policy,brief+"\n\n【本次写作任务】\n"+task).ConfigureAwait(false);

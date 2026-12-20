@@ -77,15 +77,10 @@ partial class Studio{
  B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
  B("Copy").Click+=(s,e)=>{
  if(string.IsNullOrEmpty(selected))return;
- if(selectedHtml==null)Clipboard.SetText(selected);
- else{
-  var data=new DataObject();
-  data.SetData(DataFormats.UnicodeText,selected);
-  data.SetData(DataFormats.Html,selectedHtml);
-  Clipboard.SetDataObject(data,true);
- }
+ CopyText(selected,selectedHtml);
  Notify("已复制当前页内容。");
  };
+ B("Revise").Click+=async(s,e)=>await RevisePublication();
  B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){CloseTool("hotspot:"+current.Id);CloseTool("video:"+current.Id);File.Delete(Local.Place(current));Reset(new Job());History();}};
  Box("Input").TextChanged+=(s,e)=>{int length=Box("Input").Text.Length;T("Count").Text=length>0?length.ToString("N0")+" 字":"";Show("Hint",length==0);};
  Box("Req").TextChanged+=(s,e)=>Show("Hint2",Box("Req").Text.Length==0);
@@ -94,6 +89,73 @@ partial class Studio{
  w.PreviewDrop+=(s,e)=>{if(current==null&&running==null&&e.Data.GetDataPresent(DataFormats.FileDrop)){AddFiles((string[])e.Data.GetData(DataFormats.FileDrop));e.Handled=true;}};
  w.PreviewKeyDown+=async(s,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.Enter&&current==null&&running==null){e.Handled=true;await Go();}};
  w.Closing+=(s,e)=>{if(running!=null){e.Cancel=true;closeAfterRun=true;running.Cancel();Notify("正在保存进度，完成后自动关闭。");}if(mic!=null)Record();};
+ }
+ static bool PublicationMode(Job job){
+  return job.Medium=="微信公众号"||job.Medium=="小红书图文";
+ }
+ static void CopyText(string plain,string html){
+  if(html==null){Clipboard.SetText(plain);return;}
+  var data=new DataObject();
+  data.SetData(DataFormats.UnicodeText,plain);
+  data.SetData(DataFormats.Html,html);
+  Clipboard.SetDataObject(data,true);
+ }
+ async Task PreparePublication(Job job,Button button){
+  bool wechat=job.Medium=="微信公众号";
+  button.IsEnabled=false;
+  B("Revise").IsEnabled=false;
+  try{
+   var post=job.Post;
+   string dir=await Task.Run(()=>Flow.Export(job));
+   CopyText(wechat?post.Body:post.Title+"\n\n"+post.Body,
+    wechat?Writing.HtmlClipboard(Writing.ArticleHtml(post.Body)):null);
+   Process.Start(new ProcessStartInfo(wechat?"https://mp.weixin.qq.com/":"https://creator.xiaohongshu.com/"){UseShellExecute=true});
+   OpenFolder(dir);
+   Notify("已复制正文并打开素材目录和平台后台。请在平台登录、上传素材并确认发布。");
+  }catch(Exception ex){Error(ex.Message);}
+  finally{button.IsEnabled=true;B("Revise").IsEnabled=true;}
+ }
+ async Task RevisePublication(){
+  var job=current;
+  string instruction=Box("Revision").Text.Trim();
+  if(job==null||job.Post==null||!PublicationMode(job)||running!=null)return;
+  if(instruction==""){T("RevisionStatus").Text="先写下你希望修改的内容。";Box("Revision").Focus();return;}
+  if(prefs.Key==""){Config(async()=>{if(current==job)await RevisePublication();});return;}
+  running=new CancellationTokenSource();
+  var ct=running.Token;
+  var locked=new[]{"New","OpenDemo","Example","Hist","Settings","Remove","Export","Copy","Back","Tabs","Revise","Revision"};
+  foreach(string name in locked)F<FrameworkElement>(name).IsEnabled=false;
+  Show("ProgressBox",true);
+  T("Progress").Text="正在根据修改要求生成新版…";
+  string error=null;
+  try{
+   using(var api=new Deep(prefs,ct)){
+    var post=await Task.Run(()=>Writing.Publish(job,api,
+     message=>w.Dispatcher.Invoke(()=>{T("Progress").Text=message;}),ct,instruction),ct);
+    ct.ThrowIfCancellationRequested();
+    var previous=job.Post;
+    var previousTitle=job.Title;
+    var previousArticle=job.Article;
+    try{
+     job.Post=post;job.Title=post.Title;job.Article="# "+post.Title+"\n\n"+post.Body;
+     Local.SaveMeeting(job);
+    }catch{
+     job.Post=previous;job.Title=previousTitle;job.Article=previousArticle;
+     throw;
+    }
+   }
+  }catch(OperationCanceledException){error="已取消，继续显示原稿。";}
+  catch(Exception ex){error="修改失败，原稿已保留。"+ex.Message;}
+  finally{
+   running.Dispose();running=null;
+   foreach(string name in locked)F<FrameworkElement>(name).IsEnabled=true;
+   Show("ProgressBox",false);
+  }
+  if(closeAfterRun){w.Close();return;}
+  if(error!=null){T("RevisionStatus").Text=error;return;}
+  Box("Revision").Clear();
+  View(job,false);History();
+  T("RevisionStatus").Text="新版已保存，可以继续提出修改要求。";
  }
  void DemoClick(object s,RoutedEventArgs e){View(Example(),true);}
  void OpenFolder(string path){Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo("explorer.exe","\""+path+"\""){UseShellExecute=true});}

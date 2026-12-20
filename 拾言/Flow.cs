@@ -128,7 +128,7 @@ static class Flow{
  public static List<byte[]> Pictures(Job j,string type){
  if(type=="发布配图"&&j.Post!=null){
   if(j.Medium=="微信公众号")return new List<byte[]>{Visuals.PublicationCover(j.Post)};
-  return j.Post.Cards.Select(Visuals.RedCard).ToList();
+  return j.Post.Cards.Select(card=>Visuals.RedCard(card,j.RedTheme)).ToList();
  }
  if(type=="结构图")return Visuals.Map(j.MapTitle,j.Nodes);
  return j.Cards.Select((c,i)=>Visuals.Card(j.MapTitle,c[0],c[1],i+1,j.Cards.Count)).ToList();
@@ -146,12 +146,19 @@ static class Flow{
   var post=j.Post;
   if(j.Medium=="微信公众号"){
    write("公众号标题.txt",post.Title);write("公众号摘要.txt",post.Digest);write("公众号正文.md",post.Body);
-   write("公众号排版.html","<!doctype html><meta charset=\"utf-8\">"+Writing.ArticleHtml(post.Body));
+   write("公众号排版.html","<!doctype html><meta charset=\"utf-8\">"+Writing.ArticleHtml(post.Body,post.Photos));
+   var credits=new List<string>();
+   for(int i=0;i<post.Photos.Count;i++){
+    var photo=post.Photos[i];
+    File.WriteAllBytes(Path.Combine(dir,photo.FileName(i)),photo.Bytes());
+    credits.Add(photo.FileName(i)+"  "+photo.Heading+"\n"+photo.Credit+"\n"+photo.Source+"\n"+photo.LicenseUrl);
+   }
+   write("公众号配图来源.txt",string.Join("\n\n",credits));
    File.WriteAllBytes(Path.Combine(dir,"公众号封面.png"),Visuals.PublicationCover(post));
   }else if(j.Medium=="小红书图文"){
    write("小红书发布文案.txt",post.Title+"\n\n"+post.Body);
    for(int i=0;i<post.Cards.Count;i++)
-    File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i]));
+    File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i],j.RedTheme));
   }else write("知乎长文.md","# "+post.Title+"\n\n"+post.Body);
   if(j.Search)write("热点来源.md",(j.News+"\n"+j.HotspotsDocument()).Trim());
   return dir;

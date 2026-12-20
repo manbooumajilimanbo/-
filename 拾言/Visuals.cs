@@ -430,29 +430,46 @@ namespace Shiyan
             }
         }
 
-        internal static byte[] RedCard(PublishCard card)
+        internal static readonly string[] RedThemes={"暖杏杂志","蓝白简报","青绿手帐"};
+
+        internal static string RedTheme(string theme)
         {
-            var coral=Color.FromArgb(180,57,63);
-            var blush=Color.FromArgb(255,232,230);
+            return RedThemes.Contains(theme)?theme:RedThemes[0];
+        }
+
+        internal static byte[] RedCard(PublishCard card,string theme)
+        {
+            int palette=Array.IndexOf(RedThemes,RedTheme(theme));
+            var accent=new[]{Color.FromArgb(168,59,63),Color.FromArgb(37,68,155),Color.FromArgb(26,101,76)}[palette];
+            var background=new[]{Color.FromArgb(255,248,245),Color.FromArgb(243,246,254),Color.FromArgb(247,250,236)}[palette];
+            var tint=new[]{Color.FromArgb(255,232,230),Color.FromArgb(222,233,254),Color.FromArgb(217,240,213)}[palette];
+            var secondary=new[]{Color.FromArgb(247,218,202),Color.FromArgb(210,227,242),Color.FromArgb(237,232,194)}[palette];
             using(var sheet=new Sheet(1080,1440))
             {
-                sheet.Rect(0,0,1080,1440,Color.FromArgb(255,248,245));
-                sheet.Rect(66,70,89,12,coral,6);
+                sheet.Rect(0,0,1080,1440,background);
+                if(palette==1){
+                    sheet.Rect(0,0,1080,24,accent);
+                    sheet.Rect(1015,0,65,1440,tint);
+                }else if(palette==2){
+                    for(int rule=32;rule<1440;rule+=42)sheet.Rect(0,rule,1080,2,tint);
+                    sheet.Rect(40,30,3,1375,secondary);
+                }
+                sheet.Rect(66,70,89,12,accent,6);
                 var title=sheet.Heading(card.Title,card.Layout=="cover"?88:67,910);
                 int y=135+title.Length*(card.Layout=="cover"?109:84);
                 sheet.Block(title,72,132,card.Layout=="cover"?88:67,card.Layout=="cover"?109:84,Ink,true);
                 if(card.Layout=="cover"){
-                    sheet.Rect(70,y+65,932,1440-y-135,blush,39);
-                    sheet.Ring(820,1065,100,5,coral);
-                    sheet.Ring(820,1065,143,4,coral);
-                    sheet.Block(sheet.Wrap(card.Lines[0],52,760,true),126,y+135,52,71,coral,true);
+                    sheet.Rect(70,y+65,932,1440-y-135,tint,39);
+                    sheet.Ring(820,1065,100,5,accent);
+                    sheet.Ring(820,1065,143,4,accent);
+                    sheet.Block(sheet.Wrap(card.Lines[0],52,760,true),126,y+135,52,71,accent,true);
                     return sheet.Save();
                 }
                 if(card.Layout=="compare"){
                     for(int index=0;index<2;index++){
                         var item=card.Lines[index];
                         int x=70+index*480;
-                        sheet.Rect(x,y+72,452,510,index==0?blush:Mint,24);
+                        sheet.Rect(x,y+72,452,510,index==0?tint:secondary,24);
                         sheet.Block(sheet.Wrap(item,43,372,true),x+39,y+124,43,61,Ink,true);
                     }
                     return sheet.Save();
@@ -460,11 +477,11 @@ namespace Shiyan
                 for(int index=0;index<card.Lines.Count;index++){
                     var lines=sheet.Wrap(card.Lines[index],43,810);
                     int height=lines.Length*58+49;
-                    sheet.Rect(72,y+35,932,height,index%2==0?blush:White,22);
+                    sheet.Rect(72,y+35,932,height,index%2==0?tint:White,22);
                     if(card.Layout=="steps"){
-                        sheet.Rect(99,y+58,50,50,coral,25);
+                        sheet.Rect(99,y+58,50,50,accent,25);
                         sheet.Center((index+1).ToString(),124,y+65,27,White,true);
-                    }else sheet.Rect(105,y+64,22,22,coral,6);
+                    }else sheet.Rect(105,y+64,22,22,accent,6);
                     sheet.Block(lines,174,y+53,43,58,Ink,card.Layout=="takeaway");
                     y+=height+16;
                 }

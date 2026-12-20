@@ -99,7 +99,17 @@ partial class Studio{
  var description=Caption(p,"");
  var optional=new StackPanel();p.Children.Add(optional);
  var title=Caption(optional,"目标字数");var words=Edit(optional,draft.Target.ToString());
- Caption(p,"主题  ·  留空时从对话提取");var focus=Edit(p,draft.Topic);
+ var focusLabel=Caption(p,"");var focus=Edit(p,draft.Topic);
+ var suggested=new ComboBox{Height=35,Padding=new Thickness(8),Margin=new Thickness(0,6,0,0)};
+ var choices=new[]{"从纪要要点选择主题"}.Concat(draft.WritingTopics()).ToList();
+ suggested.ItemsSource=choices;suggested.SelectedIndex=0;p.Children.Add(suggested);
+ suggested.SelectionChanged+=(s,e)=>{if(suggested.SelectedIndex>0)focus.Text=(string)suggested.SelectedItem;};
+ var themeLabel=Caption(p,"背景模板");
+ var theme=new ComboBox{ItemsSource=Visuals.RedThemes,SelectedItem=Visuals.RedTheme(draft.RedTheme),Height=35,Padding=new Thickness(8)};
+ p.Children.Add(theme);
+ var photos=Check(p,"按正文小标题从 Wikimedia Commons 搜索可转载照片",draft.FindPhotos);
+ photos.ToolTip="只向图片网站发送公开检索词，导出时附作者、来源和许可。";
+
  Caption(p,"聚焦角度  ·  例如给刚入职的产品经理看的项目复盘");var angle=Edit(p,draft.Angle);
  var old=Check(p,"写文章时检索本地历史，将相关片段发送至 DeepSeek",draft.UseHistory);
  var web=Check(p,"查找热点素材，并在创作时融合相关报道",draft.Search);
@@ -108,9 +118,13 @@ partial class Studio{
  Action<bool> change=initial=>{
   var med=(string)platform.SelectedItem;bool red=med=="小红书图文";
   old.Visibility=optional.Visibility=Vis(med!="对话纪要");
+  focusLabel.Text=red?"主题  ·  留空时生成会议概要":"主题  ·  留空时从对话提取";
+  suggested.Visibility=Vis(red&&choices.Count>1);
+  themeLabel.Visibility=theme.Visibility=Vis(red);
+  photos.Visibility=Vis(med=="微信公众号");
   title.Text=red?"笔记正文目标字数  ·  500 至 900":"正文目标字数  ·  1,000 至 12,000";
-  description.Text=med=="微信公众号"?"生成公众号标题、摘要、排版正文与封面。":
-   red?"生成小红书发布文案与一套竖版组图。":
+  description.Text=med=="微信公众号"?"生成公众号标题、摘要、排版正文与封面，可按要点配图。":
+   red?"生成小红书发布文案与一套竖版组图。可从纪要点“带回编辑”加载选题。":
    med=="深度长文"?"生成知乎式专题长文，含结论、论证、案例和适用边界。":
    "生成分层纪要、议题图表、要点、结构图及图文卡。";
   if(!initial)words.Text=red?"650":med=="深度长文"?"10000":"1600";
@@ -122,12 +136,15 @@ partial class Studio{
  if(med!="对话纪要"&&(!int.TryParse(words.Text.Trim(),out n)||n<(red?500:1000)||n>(red?900:12000))){MessageBox.Show(d,title.Text);return;}
  if(web.IsChecked==true&&query.Text.Trim()==""&&(med=="对话纪要"||draft.HotspotReports.Count==0)){MessageBox.Show(d,"请填写要公开搜索的关键词。");return;}
  draft.Medium=med;draft.Target=n;draft.UseHistory=old.IsChecked==true&&med!="对话纪要";draft.Search=web.IsChecked==true;
+ draft.RedTheme=(string)theme.SelectedItem;draft.FindPhotos=photos.IsChecked==true;
  draft.Topic=focus.Text.Trim();draft.Angle=angle.Text.Trim();draft.Query=query.Text.Trim();
  B("Options").Content=med+"   ▾";Steps(-2);Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
  }
  string selected,selectedHtml;
  void View(Job job,bool demo){
+ if(current!=job)Box("Revision").Clear();
  current=job;example=demo;Base(false);
+ Show("RevisePanel",false);
  var tabs=F<WrapPanel>("Tabs");tabs.Children.Clear();
  T("Heading").Text=(demo?"示例   /   ":"")+(job.Title==""?"未完成的整理":job.Title);
  var pages=new Dictionary<string,string>();
@@ -154,6 +171,9 @@ partial class Studio{
  btn.Background=Paint("#D9EFE4");btn.Foreground=Paint("#065C41");Page(job,pair.Key,pair.Value);};
  if(first==null)first=btn;
  }
+ if(job.Post!=null&&PublicationMode(job)){
+  Act(tabs,"准备发布").Click+=async(s,e)=>await PreparePublication(job,(Button)s);
+ }
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
  if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
  Act(tabs,"热点追踪").Click+=(s,e)=>HotspotDialog(job,demo);
@@ -161,7 +181,8 @@ partial class Studio{
  }
  Act(tabs,"带回编辑").Click+=(s,e)=>{
  if((Box("Input").Text.Length>0||draft.Paths.Count>0)&&Box("Input").Text!=job.Raw&&!Yes("使用这份对话替换编辑框中的草稿？"))return;
- Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory,HotspotReports=job.HotspotReports.ToList()});};
+ Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory,HotspotReports=job.HotspotReports.ToList(),
+ RedTheme=job.RedTheme,FindPhotos=job.FindPhotos,PublishTopics=job.WritingTopics()});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
@@ -366,6 +387,9 @@ partial class Studio{
 
  void Page(Job j,string kind,string text){
  bool pointsPage=kind=="要点";
+ bool postPage=kind=="公众号成稿"||kind=="小红书发布稿"||kind=="发布配图";
+ Show("RevisePanel",postPage&&PublicationMode(j)&&!example);
+ T("RevisionStatus").Text=j.Medium=="小红书图文"?"例如：给第二张卡补充会议中提到的具体案例。":"例如：把开头改得更直接，第二节换成对应的实景照片。";
  selectedHtml=null;
  selected=kind=="总结"?j.SummaryDocument():text;
  B("Copy").Content="复制";
@@ -381,6 +405,10 @@ partial class Studio{
  if(picture){
  foreach(byte[] data in Flow.Pictures(j,kind)){
  p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"||(kind=="发布配图"&&j.Medium=="小红书图文")?480:1500,Margin=new Thickness(0,5,0,10)});}
+ if(kind=="发布配图"&&j.Medium=="微信公众号"){
+  if(!string.IsNullOrWhiteSpace(j.Post.PhotoStatus))Caption(p,j.Post.PhotoStatus);
+  foreach(var photo in j.Post.Photos)AddArticlePhoto(p,photo);
+ }
  if(kind=="结构图"&&j.Prompt!="")Caption(p,"绘图提示词   "+j.Prompt);
  if(p.Children.Count==0)Caption(p,text);
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
@@ -395,6 +423,7 @@ partial class Studio{
  AddMeetingHighlights(doc,j);
  text=j.Notes.Render(j.MeetingPoints,false,topic=>"\u001e"+j.Notes.Topics.IndexOf(topic));
  }
+ var illustrated=new HashSet<string>();
  foreach(var line in text.Replace("\r","").Split('\n')){
  int topicIndex;
  if(kind=="总结"&&j.Notes!=null&&line.StartsWith("\u001e",StringComparison.Ordinal)&&
@@ -402,8 +431,25 @@ partial class Studio{
  AddTopicPictures(doc,j,j.Notes.Topics[topicIndex]);continue;
  }
  if(line.Trim()!="")AddReaderLine(doc.Blocks,line,kind=="总结");
+ if(kind=="公众号成稿"){
+  var heading=Regex.Match(line.Trim(),@"^#{1,6}\s+(.+)$");
+  if(heading.Success&&illustrated.Add(heading.Groups[1].Value))foreach(var photo in j.Post.Photos.Where(item=>item.Heading==heading.Groups[1].Value)){
+   var card=new StackPanel{Margin=new Thickness(0,4,0,12)};
+   AddArticlePhoto(card,photo,false);doc.Blocks.Add(new BlockUIContainer(card));
+  }
+ }
  }
  r.Document=doc;r.ScrollToHome();
+ }
+
+ void AddArticlePhoto(StackPanel panel,ArticlePhoto photo,bool showHeading=true){
+  if(showHeading)Caption(panel,photo.Heading);
+  try{panel.Children.Add(new Image{Source=ReadPicture(photo.Bytes()),MaxWidth=640,MaxHeight=370,
+   Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Left});}
+  catch(ArgumentException){Caption(panel,"此图片无法预览，导出目录中有来源信息。");}
+  catch(NotSupportedException){Caption(panel,"此图片无法预览，导出目录中有来源信息。");}
+  catch(FileFormatException){Caption(panel,"此图片无法预览，导出目录中有来源信息。");}
+  Caption(panel,photo.Credit);
  }
 
  void AddPointsPage(FlowDocument document,Job job){
