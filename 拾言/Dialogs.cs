@@ -136,13 +136,13 @@ partial class Studio{
   catch(Exception error){status.Text=error.Message;}
  };
  Action show=()=>{
-  var topic=topics.SelectedItem as string;
+  var topic=job.HotspotTopics.Count==0?null:topics.SelectedItem as string;
   shown=job.HotspotReports.LastOrDefault(report=>report.Kind!=""&&report.Topic==topic);
-  result.Text=shown==null?"":shown.Render(false);
+  result.Text=shown==null?"查询后将在这里显示回答。":shown.Render(false);
   links.Children.Clear();
   copy.IsEnabled=trends.IsEnabled=shown!=null;
-  run.IsEnabled=active==null&&topics.SelectedIndex>=0;
-  status.Text=topic==null?"点击「提取搜索主题」生成选项。":
+  run.IsEnabled=active==null&&topic!=null;
+  status.Text=topic==null?"正在准备提取主题。":
    shown==null?"选好主题后点击「查询资料」。":"已保存上次查询结果";
   if(shown==null||shown.Sources.Count==0)return;
   Caption(links,"参考来源");
@@ -156,8 +156,11 @@ partial class Studio{
   }
  };
  Action bindTopics=()=>{
-  topics.ItemsSource=job.HotspotTopics.Select(topic=>topic.Title).ToArray();
-  topics.SelectedIndex=job.HotspotTopics.Count==0?-1:0;
+  bool ready=job.HotspotTopics.Count>0;
+  topics.ItemsSource=ready?job.HotspotTopics.Select(topic=>topic.Title).ToArray():new[]{"尚未提取主题"};
+  topics.SelectedIndex=0;
+  topics.IsEnabled=ready&&active==null;
+  discover.Content=ready?"重新提取":"提取搜索主题";
   show();
  };
  Func<Func<Deep,CancellationToken,System.Threading.Tasks.Task>,System.Threading.Tasks.Task> operate=async action=>{
@@ -170,25 +173,26 @@ partial class Studio{
   catch(Exception error){status.Text="追踪失败："+error.Message;}
   finally{
    active=null;cancel.Dispose();
-   topics.IsEnabled=discover.IsEnabled=true;run.IsEnabled=topics.SelectedIndex>=0;close.Content="关闭";
+   topics.IsEnabled=run.IsEnabled=job.HotspotTopics.Count>0;discover.IsEnabled=true;close.Content="关闭";
   }
  };
  topics.SelectionChanged+=(s,e)=>show();
  trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
  copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制回答和来源。";}};
- discover.Click+=async(s,e)=>await operate(async(api,ct)=>{
+ Func<System.Threading.Tasks.Task> discoverTopics=()=>operate(async(api,ct)=>{
   status.Text="正在从整份纪要提取搜索主题…";
   var found=await Hotspots.Discover(job,api,ct);
   ct.ThrowIfCancellationRequested();
-  if(found.Count==0){status.Text="没有提取出可公开查询的主题，可以重试。";return;}
+  if(found.Count==0){status.Text="没有提取出可公开查询的主题，点击「提取搜索主题」重试。";return;}
   var previous=job.HotspotTopics;job.HotspotTopics=found;
   try{if(!demo)Local.Write(Local.Place(job),job);}
   catch{job.HotspotTopics=previous;throw;}
   bindTopics();
   status.Text="已提取 "+found.Count+" 个主题。选一个查看资料。";
  });
+ discover.Click+=async(s,e)=>await discoverTopics();
  run.Click+=async(s,e)=>{
-  if(topics.SelectedIndex<0)return;
+  if(job.HotspotTopics.Count==0||topics.SelectedIndex<0)return;
   var topic=job.HotspotTopics[topics.SelectedIndex];
   await operate(async(api,ct)=>{
    var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct);
@@ -204,6 +208,12 @@ partial class Studio{
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
  dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
  bindTopics();
+ EventHandler onRendered=null;
+ onRendered=async(s,e)=>{
+  dialog.ContentRendered-=onRendered;
+  if(job.HotspotTopics.Count==0)await discoverTopics();
+ };
+ dialog.ContentRendered+=onRendered;
  dialog.ShowDialog();
  }
 
