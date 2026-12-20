@@ -204,16 +204,29 @@ partial class Studio{
  }
  var pane=new StackPanel();
  var dialog=ToolWindow("热点追踪",pane,650);
- Caption(pane,"从纪要提取的关键主题");
+ var modes=new TabControl{Margin=new Thickness(0,10,0,0)};
+ pane.Children.Add(modes);
+ var suggestedPane=new StackPanel{Margin=new Thickness(12,5,12,12)};
+ var questionPane=new StackPanel{Margin=new Thickness(12,5,12,12)};
+ modes.Items.Add(new TabItem{Header="纪要主题",Content=suggestedPane});
+ modes.Items.Add(new TabItem{Header="自由提问",Content=questionPane});
+ modes.SelectedIndex=0;
+ Caption(suggestedPane,"从纪要提取的关键主题");
  var topics=new ComboBox{Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
- pane.Children.Add(topics);
+ suggestedPane.Children.Add(topics);
+ var suggestions=Actions(suggestedPane);
+ var discover=Act(suggestions,"提取搜索主题");
+ var run=Act(suggestions,"查询资料",true);
+ Caption(questionPane,"输入想查的公开问题，例如「西电今年大创什么时候报名？」");
+ var question=Edit(questionPane,"",68);
+ question.MaxLength=Hotspots.QuestionLimit;
+ System.Windows.Automation.AutomationProperties.SetName(question,"想查询的热点问题");
+ var ask=Act(Actions(questionPane),"查询问题",true);
  var status=Caption(pane,"");
  var result=new StackPanel();pane.Children.Add(result);
  var bar=Actions(pane);
  var trends=Act(bar,"搜索热度");trends.ToolTip="在 Google Trends 查看这个主题的搜索热度";
  var copy=Act(bar,"复制");
- var discover=Act(bar,"提取搜索主题");
- var run=Act(bar,"查询资料",true);
  var close=Act(bar,"关闭");
  CancellationTokenSource active=null;
  HotspotReport shown=null;
@@ -221,15 +234,23 @@ partial class Studio{
   try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
   catch(Exception error){status.Text=error.Message;}
  };
+ Action updateInput=()=>{
+  topics.IsEnabled=run.IsEnabled=active==null&&job.HotspotTopics.Count>0;
+  ask.IsEnabled=active==null&&!string.IsNullOrWhiteSpace(question.Text);
+ };
  Action show=()=>{
   var topic=job.HotspotTopics.Count==0?null:topics.SelectedItem as string;
-  shown=job.HotspotReports.LastOrDefault(report=>report.Kind!=""&&report.Topic==topic);
+  bool custom=modes.SelectedIndex==1;
+  shown=custom?job.HotspotReports.LastOrDefault(report=>report.CustomQuestion):
+   job.HotspotReports.LastOrDefault(report=>!report.CustomQuestion&&report.Kind!=""&&report.Topic==topic);
   result.Children.Clear();
   copy.IsEnabled=trends.IsEnabled=shown!=null;
-  run.IsEnabled=active==null&&topic!=null;
-  status.Text=topic==null?"正在准备提取主题。":
-   shown==null?"选好主题后点击「查询资料」。":"已保存上次查询结果";
-  if(shown==null){Caption(result,"查询后将在这里显示回答与对应资料。");return;}
+  updateInput();
+  status.Text=shown!=null?"上次查询 · "+shown.CheckedOn:
+   custom?"仅发送输入的问题用于检索。":topic==null?"可以提取纪要主题，也可以直接自由提问。":"选好主题后点击「查询资料」。";
+  if(shown==null)return;
+  if(custom)result.Children.Add(new TextBlock{Text=shown.Topic,FontWeight=FontWeights.Bold,FontSize=17,
+   TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
   foreach(var answer in shown.DisplayAnswers()){
    var card=new StackPanel();
    card.Children.Add(new TextBlock{Text=answer.Need,FontSize=16,FontWeight=FontWeights.SemiBold,
@@ -260,17 +281,21 @@ partial class Studio{
  Func<Func<Deep,CancellationToken,System.Threading.Tasks.Task>,System.Threading.Tasks.Task> operate=async action=>{
   if(active!=null)return;
   var cancel=new CancellationTokenSource();active=cancel;
-  topics.IsEnabled=discover.IsEnabled=run.IsEnabled=false;close.Content="取消";
+  modes.IsEnabled=false;close.Content="取消";
+  updateInput();
   try{
    using(var api=new Deep(prefs,cancel.Token))await action(api,cancel.Token);
   }catch(OperationCanceledException){status.Text="已取消。";}
   catch(Exception error){status.Text="追踪失败："+error.Message;}
   finally{
    active=null;cancel.Dispose();
-   topics.IsEnabled=run.IsEnabled=job.HotspotTopics.Count>0;discover.IsEnabled=true;close.Content="关闭";
+   modes.IsEnabled=true;close.Content="关闭";
+   updateInput();
   }
  };
  topics.SelectionChanged+=(s,e)=>show();
+ modes.SelectionChanged+=(s,e)=>{if(e.Source==modes)show();};
+ question.TextChanged+=(s,e)=>updateInput();
  trends.Click+=(s,e)=>{if(shown!=null)open(Hotspots.TrendsUrl(shown.Query));};
  copy.Click+=(s,e)=>{if(shown!=null){Clipboard.SetText(shown.Render(true));status.Text="已复制回答和来源。";}};
  Func<System.Threading.Tasks.Task> discoverTopics=()=>operate(async(api,ct)=>{
@@ -285,19 +310,24 @@ partial class Studio{
   status.Text="已提取 "+found.Count+" 个主题。选一个查看资料。";
  });
  discover.Click+=async(s,e)=>await discoverTopics();
- run.Click+=async(s,e)=>{
-  if(job.HotspotTopics.Count==0||topics.SelectedIndex<0)return;
-  var topic=job.HotspotTopics[topics.SelectedIndex];
-  await operate(async(api,ct)=>{
+ Func<HotspotTopic,System.Threading.Tasks.Task> lookup=topic=>operate(async(api,ct)=>{
    var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct);
    ct.ThrowIfCancellationRequested();
-   var reports=job.HotspotReports.Where(item=>item.Kind==""||item.Topic!=topic.Title).Concat(new[]{report}).ToList();
+   var reports=job.HotspotReports.Where(item=>item.Kind==""||item.CustomQuestion!=topic.CustomQuestion||
+    !string.Equals(item.Topic,topic.Title,StringComparison.OrdinalIgnoreCase)).Concat(new[]{report}).ToList();
    if(!demo)Local.SaveHotspots(job,null,reports);
    job.HotspotReports=reports;
    if(current!=null&&current.Id==job.Id)current.HotspotReports=reports;
    show();
    status.Text=demo?"示例查询已完成。":"查询完成，已保存到对应会议记录。";
-  });
+ });
+ run.Click+=async(s,e)=>{
+  if(job.HotspotTopics.Count==0||topics.SelectedIndex<0)return;
+  await lookup(job.HotspotTopics[topics.SelectedIndex]);
+ };
+ ask.Click+=async(s,e)=>{
+  var topic=Hotspots.FromQuestion(question.Text);
+  if(topic!=null)await lookup(topic);
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
  dialog.Closed+=(s,e)=>{if(active!=null)active.Cancel();};
@@ -305,7 +335,7 @@ partial class Studio{
  EventHandler onRendered=null;
  onRendered=async(s,e)=>{
   dialog.ContentRendered-=onRendered;
-  if(job.HotspotTopics.Count==0)await discoverTopics();
+  if(modes.SelectedIndex==0&&job.HotspotTopics.Count==0)await discoverTopics();
  };
  dialog.ContentRendered+=onRendered;
  ShowTool(key,dialog);
