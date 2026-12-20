@@ -76,14 +76,14 @@ partial class Studio{
  B("Start").Click+=async(s,e)=>await Go();
  B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
  B("Copy").Click+=(s,e)=>{if(!string.IsNullOrEmpty(selected)){Clipboard.SetText(selected);Notify("已复制当前页文字。");}};
- B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){File.Delete(Local.Place(current));Reset(new Job());History();}};
+ B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){CloseTool("hotspot:"+current.Id);CloseTool("video:"+current.Id);File.Delete(Local.Place(current));Reset(new Job());History();}};
  Box("Input").TextChanged+=(s,e)=>{int length=Box("Input").Text.Length;T("Count").Text=length>0?length.ToString("N0")+" 字":"";Show("Hint",length==0);};
  Box("Req").TextChanged+=(s,e)=>Show("Hint2",Box("Req").Text.Length==0);
  w.AllowDrop=true;
  w.PreviewDragOver+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=current==null&&running==null?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;}};
  w.PreviewDrop+=(s,e)=>{if(current==null&&running==null&&e.Data.GetDataPresent(DataFormats.FileDrop)){AddFiles((string[])e.Data.GetData(DataFormats.FileDrop));e.Handled=true;}};
  w.PreviewKeyDown+=async(s,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.Enter&&current==null&&running==null){e.Handled=true;await Go();}};
- w.Closing+=(s,e)=>{if(running!=null){e.Cancel=true;running.Cancel();Notify("正在停止，保存进度后可关闭窗口。");}if(mic!=null)Record();};
+ w.Closing+=(s,e)=>{if(running!=null){e.Cancel=true;closeAfterRun=true;running.Cancel();Notify("正在保存进度，完成后自动关闭。");}if(mic!=null)Record();};
  }
  void DemoClick(object s,RoutedEventArgs e){View(Example(),true);}
  void OpenFolder(string path){Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo("explorer.exe","\""+path+"\""){UseShellExecute=true});}
@@ -138,14 +138,20 @@ partial class Studio{
  Show("Stages",editing);
  }
  void Reset(Job job){
+ CloseTool("options");CloseTool("fulltext");
  draft=job;current=null;example=false;Base(true);Steps(-2);T("Heading").Text="对话工作室";Box("Input").Text=job.Original;Box("Req").Text=job.Request;
  B("Options").Content=job.Medium+"   ▾";Attach();Box("Input").Focus();
  Notify("点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。");
  }
+ bool closeAfterRun;
  async Task Go(Job resume=null){
  if(running!=null||mic!=null)return;
  if(resume==null&&string.IsNullOrWhiteSpace(Box("Input").Text)&&draft.Paths.Count==0){Notify("请先输入对话或添加一段录音。");Box("Input").Focus();return;}
- if(prefs.Key==""){Config();if(prefs.Key=="")return;}
+ if(prefs.Key==""){
+  var requestedDraft=draft;
+  Config(async()=>{if(resume!=null?current==resume:current==null&&draft==requestedDraft)await Go(resume);});
+  return;
+ }
  Job j=resume;
  if(j==null){draft.Original=Box("Input").Text.Trim();draft.Request=Box("Req").Text.Trim();j=Local.Json().Deserialize<Job>(Local.Json().Serialize(draft));}
  running=new CancellationTokenSource();var ct=running.Token;
@@ -160,6 +166,7 @@ partial class Studio{
  running.Dispose();running=null;
  foreach(string name in new[]{"New","OpenDemo","Example","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back"})F<FrameworkElement>(name).IsEnabled=true;
  B("Start").Content="开始整理   ↑";Show("ProgressBox",false);Steps(-2);History();}
+ if(closeAfterRun){w.Close();return;}
  if(j.Done)Reset(new Job());
  if(j.Done||j.Summary!=""||resume!=null)View(j,false);
  if(err!=null){Notify(err);if(!ct.IsCancellationRequested)Error(err+(File.Exists(Local.Place(j))?"\n已经保存的步骤可从左侧记录继续。":""));}

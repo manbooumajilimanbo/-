@@ -18,22 +18,33 @@ public sealed class HotspotTopic{
  public List<int> Ids=new List<int>();
 }
 
+public sealed class HotspotAnswer{
+ public string Need="",Text="";
+ public List<HotspotSource> Sources=new List<HotspotSource>();
+}
+
 public sealed class HotspotReport{
  public int TopicIndex;
  public string Topic="",Point="",Query="",CheckedOn="",Update="",Connection="",Impact="",ScopeId="",ScopeName="",Kind="";
  public List<HotspotSource> Sources=new List<HotspotSource>();
+ public List<HotspotAnswer> Answers=new List<HotspotAnswer>();
+
+ internal IEnumerable<HotspotAnswer> DisplayAnswers(){
+  if(Answers.Count>0)return Answers;
+  if(Kind=="schedule")return new[]{new HotspotAnswer{
+   Need="如果你想查西电的时间安排",Text="请选择「查询资料」获取西安电子科技大学的官方通知。"
+  }};
+  return new[]{new HotspotAnswer{Need="如果你想了解 "+Topic,Text=Update,Sources=Sources}};
+ }
 
  internal string Render(bool links){
   var text=new StringBuilder((links?"### ":"")+Topic);
-  string heading=links?"#### ":"";
-  text.AppendLine().AppendLine()
-   .AppendLine(heading+(Kind=="schedule"?"时间与节点":Kind=="concept"?"概念与应用":"查到的资料")).AppendLine(Update);
-  text.AppendLine().AppendLine("检索日期 "+CheckedOn);
-  if(links&&Sources.Count>0){
-   text.AppendLine().AppendLine("#### 参考来源");
-   foreach(var source in Sources)
+  foreach(var answer in DisplayAnswers()){
+   text.AppendLine().AppendLine().AppendLine((links?"#### ":"")+answer.Need).AppendLine(answer.Text);
+   if(links)foreach(var source in answer.Sources)
     text.AppendLine("- "+(source.Date==""?"":source.Date+"　")+source.Title+"  <"+source.Url+">");
   }
+  text.AppendLine().AppendLine("检索日期 "+CheckedOn);
   return text.ToString().TrimEnd();
  }
 }
@@ -46,10 +57,9 @@ static class Hotspots{
   "kind 用 schedule（时间节点）、concept（概念解释）、research（其他调研）之一。ids 只引用支持该主题的要点编号。输出 JSON：{\"topics\":[{\"title\":\"可检索的主题\",\"kind\":\"concept\",\"query\":\"公开搜索词\",\"ids\":[1,2]}]}。";
 
  const string ReviewPrompt=
-  "直接根据选中的问题和公开搜索摘要，用简短中文回答，最多引用 3 个直接相关来源。只引用输入里的来源编号。"+
-  "时间类：优先赛事主办方、学校通知和官方公告，分清活动、年份、地区及报名、申报、评审等节点。往年资料可以解释流程，必须明确是历史情况。缺少本届正式日期时明确说明，不能拿别校或往年的时间替代。"+
-  "概念类：讲明定义、区别及商业或实践用途；可以使用较早但仍有效的可靠资料，优先官方、课程或原始研究。其他类：说明查到的事实和适用条件。"+
-  "没有可核对的直接相关资料时 ids 返回空数组。update 简明回答问题。输出 JSON：{\"ids\":[1],\"update\":\"简短回答\"}。";
+  "直接根据选中的问题和公开搜索摘要，用简短中文给出 1 至 3 组「需求、回答、对应参考资料」。每组 need 写成“如果你想……”的可读短句，answer 写一两句，ids 只列支持该回答的来源编号。"+
+  "概念类可分别解释定义、区别与实践用途；时间类逐项辨明官方公告的项目名称、年份、报名和评审节点。仅使用可核对的公告日期；无法确认某届时间时明确说明。"+
+  "其他类写清事实和适用条件。如果没有可核对的直接相关资料，返回空数组。只输出 JSON：{\"items\":[{\"need\":\"如果你想了解……\",\"answer\":\"简短回答\",\"ids\":[1]}]}。";
 
  sealed class Candidates{
   public Candidates(){}
@@ -57,8 +67,12 @@ static class Hotspots{
  }
  sealed class Review{
   public Review(){}
+  public List<ReviewItem> Items=new List<ReviewItem>();
+ }
+ sealed class ReviewItem{
+  public ReviewItem(){}
+  public string Need="",Answer="";
   public List<int> Ids=new List<int>();
-  public string Update="";
  }
 
  internal static string TrendsUrl(string query){
@@ -93,36 +107,64 @@ static class Hotspots{
   return topics;
  }
 
+ internal static bool IsCampusSchedule(string text){
+  return Regex.IsMatch(text,@"大创|大学生创新(?:创业)?训练|国创|创新创业大赛|竞赛")&&
+   Regex.IsMatch(text,@"日期|时间|节点|截止|报名|申报|立项|评审|通知");
+ }
+
+ internal static string SearchQuery(HotspotTopic topic){
+  return topic.Kind=="schedule"||IsCampusSchedule(topic.Title+" "+topic.Query)?
+   Regex.Replace(topic.Query,@"西安工业大学|西北工业大学","").Trim()+" 西安电子科技大学 官方通知 site:xidian.edu.cn":
+   topic.Query;
+ }
+
  internal static async Task<HotspotReport> Run(HotspotTopic topic,Deep api,DateTime today,Action<string> status,CancellationToken ct){
-  var report=new HotspotReport{Topic=topic.Title,Kind=topic.Kind,Query=topic.Query,
-   CheckedOn=today.ToString("yyyy-MM-dd"),Update="未找到足以回答这个问题的公开资料。"};
+  bool xidianOnly=topic.Kind=="schedule"||IsCampusSchedule(topic.Title+" "+topic.Query);
+  var report=new HotspotReport{Topic=topic.Title,Kind=xidianOnly?"schedule":topic.Kind,Query=topic.Query,CheckedOn=today.ToString("yyyy-MM-dd")};
+  var noResult=new HotspotAnswer{
+   Need=xidianOnly?"如果你想查西电的时间安排":"如果你想了解 "+topic.Title,
+   Text=xidianOnly?"未找到与这个主题及所问届次对应的西安电子科技大学官方通知。":
+    "未找到足以回答这个问题的公开资料。"
+  };
   ct.ThrowIfCancellationRequested();
-  status("正在搜索公开资料…");
-  var sources=ReferenceSources(await api.SearchSources(topic.Query,10));
-  if(sources.Count==0)return report;
+  status(xidianOnly?"正在查找西电官方通知…":"正在搜索公开资料…");
+  var sources=ReferenceSources(await api.SearchSources(SearchQuery(topic),12),xidianOnly);
+  if(sources.Count==0){report.Answers.Add(noResult);return report;}
 
   ct.ThrowIfCancellationRequested();
-  status("正在核对来源并整理答案…");
+  status("正在按问题整理回答和来源…");
   var material=new{Question=topic.Title,Kind=topic.Kind,Today=today.ToString("yyyy-MM-dd"),
    Sources=sources.Select((s,i)=>new{Id=i+1,s.Title,s.Date,s.Site,s.Url,s.Excerpt})};
-  var review=Local.Json().Deserialize<Review>(await api.Chat(ReviewPrompt,Local.Json().Serialize(material),true));
-  if(review==null||review.Ids==null)throw new IOException("追踪结果格式不完整，请重试。");
-  if(review.Ids.Count==0)return report;
-  if(review.Ids.Any(id=>id<1||id>sources.Count))throw new IOException("追踪结果引用了无效来源，请重试。");
-  var update=Clean(review.Update,410);
-  if(update=="")throw new IOException("追踪结果缺少说明，请重试。");
-  report.Sources=review.Ids.Distinct().Take(3).Select(id=>sources[id-1]).ToList();
-  report.Update=update;
+  var role=ReviewPrompt+(xidianOnly?"本次问题只回答西安电子科技大学。只有来源明确对应西电本届安排才给日期；往年西电通知可明确标注参考，其他高校的日程不能使用。":"");
+  var review=Local.Json().Deserialize<Review>(await api.Chat(role,Local.Json().Serialize(material),true));
+  if(review==null||review.Items==null)throw new IOException("追踪结果格式不完整，请重试。");
+  foreach(var item in review.Items.Where(item=>item!=null&&item.Ids!=null)){
+   var need=Clean(item.Need,100);
+   var text=Clean(item.Answer,300);
+   if(need==""||text==""||item.Ids.Count==0||item.Ids.Any(id=>id<1||id>sources.Count))continue;
+   if(xidianOnly&&(OtherCampus(need)||OtherCampus(text)))continue;
+   report.Answers.Add(new HotspotAnswer{Need=need.StartsWith("如果",StringComparison.Ordinal)?need:"如果你想了解 "+need,Text=text,
+    Sources=item.Ids.Distinct().Take(3).Select(id=>sources[id-1]).ToList()});
+   if(report.Answers.Count==3)break;
+  }
+  if(report.Answers.Count==0)report.Answers.Add(noResult);
   return report;
  }
 
- internal static List<HotspotSource> ReferenceSources(IEnumerable<HotspotSource> sources){
+ static bool OtherCampus(string value){
+  return Regex.IsMatch(value??"",@"西安工业大学|西北工业大学|西工大|西安工大");
+ }
+
+ internal static List<HotspotSource> ReferenceSources(IEnumerable<HotspotSource> sources,bool xidianOnly=false){
   var found=new List<HotspotSource>();
   var seen=new HashSet<string>(StringComparer.Ordinal);
   foreach(var source in sources){
    Uri url;
    if(!Uri.TryCreate(source.Url,UriKind.Absolute,out url)||(url.Scheme!="https"&&url.Scheme!="http")||
-      url.UserInfo!=""||!seen.Add(new UriBuilder(url){Fragment=""}.Uri.AbsoluteUri))continue;
+      url.UserInfo!="")continue;
+   if(xidianOnly&&(!url.Host.Equals("xidian.edu.cn",StringComparison.OrdinalIgnoreCase)&&
+      !url.Host.EndsWith(".xidian.edu.cn",StringComparison.OrdinalIgnoreCase)||OtherCampus(source.Title)))continue;
+   if(!seen.Add(new UriBuilder(url){Fragment=""}.Uri.AbsoluteUri))continue;
    DateTimeOffset published;
    string date=DateTimeOffset.TryParse(source.Date,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out published)?
     published.UtcDateTime.ToString("yyyy-MM-dd"):"";

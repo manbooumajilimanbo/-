@@ -60,14 +60,11 @@ partial class Studio{
  Snap("screen");
  w.Opacity=0;w.ShowActivated=false;w.ShowInTaskbar=false;w.Show();
  Action<Action,string> dialog=(open,tag)=>{
- w.Dispatcher.BeginInvoke(new Action(delegate{
- var d=w.OwnedWindows.Cast<Window>().FirstOrDefault();
- if(d==null)throw new Exception("dialog");
- d.UpdateLayout(); Console.WriteLine(tag+" "+d.ActualWidth+"x"+d.ActualHeight);
- foreach(var c in Elements(d).OfType<Button>())if(c.Content as string=="取消"){c.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));return;}
- d.Close();
- }),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
  open();
+ var d=w.OwnedWindows.Cast<Window>().FirstOrDefault();
+ if(d==null||!d.ShowInTaskbar||!w.IsEnabled)throw new Exception("independent tool window");
+ d.UpdateLayout(); Console.WriteLine(tag+" "+d.ActualWidth+"x"+d.ActualHeight);
+ d.Close();
  };
  dialog(Config,"settings");dialog(Options,"medium");dialog(Expand,"fulltext");
  View(Example(),true);Snap("report");

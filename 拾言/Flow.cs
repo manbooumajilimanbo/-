@@ -10,7 +10,7 @@ using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Shiyan {
 static class Flow{
  public static async Task Run(Job j,Deep api,Action<int,string> status,CancellationToken ct){
- Action save=()=>{ct.ThrowIfCancellationRequested(); Local.Write(Local.Place(j),j);};
+ Action save=()=>{ct.ThrowIfCancellationRequested(); Local.SaveMeeting(j);};
  if(j.Raw=="")j.Raw=j.Original;
  for(int ix=j.Clips.Count;ix<j.Paths.Count;ix++){
  var path=j.Paths[ix];var dir=Local.At("临时音频/"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);

@@ -13,8 +13,27 @@ using System.IO;
 using System.Diagnostics;
 namespace Shiyan {
 partial class Studio{
- Window Modal(string title,StackPanel pane,int width=515){
- var dlg=new Window{Title="拾言  ·  "+title,Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=Math.Min(width,SystemParameters.WorkArea.Width),SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-15,FontFamily=w.FontFamily,FontSize=14,Foreground=w.Foreground,Background=Paint("#F7F9F5"),ShowInTaskbar=false,ResizeMode=ResizeMode.CanResize};
+ readonly Dictionary<string,Window> tools=new Dictionary<string,Window>();
+ Action configContinuation;
+
+ bool ActivateTool(string key){
+  Window window;
+  if(!tools.TryGetValue(key,out window))return false;
+  if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;
+  window.Activate();
+  return true;
+ }
+ void CloseTool(string key){
+  Window window;
+  if(tools.TryGetValue(key,out window))window.Close();
+ }
+ void ShowTool(string key,Window window){
+  tools.Add(key,window);
+  window.Closed+=(s,e)=>tools.Remove(key);
+  window.Show();
+ }
+ Window ToolWindow(string title,StackPanel pane,int width=515){
+ var dlg=new Window{Title="拾言  ·  "+title,Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=Math.Min(width,SystemParameters.WorkArea.Width),SizeToContent=SizeToContent.Height,MaxHeight=SystemParameters.WorkArea.Height-15,FontFamily=w.FontFamily,FontSize=14,Foreground=w.Foreground,Background=Paint("#F7F9F5"),ShowInTaskbar=true,ResizeMode=ResizeMode.CanResize};
  dlg.Resources=w.Resources;
  pane.Margin=new Thickness(25,21,25,22);
  pane.Children.Add(new TextBlock{Text=title,FontWeight=FontWeights.Bold,FontSize=22,Margin=new Thickness(0,0,0,5)});
@@ -30,8 +49,12 @@ partial class Studio{
  Button Act(Panel bar,string label,bool go=false){
  var b=new Button{Content=label,Margin=new Thickness(4,0,0,0),Padding=new Thickness(12,8,12,8)};if(go)b.Style=(Style)w.Resources["Go"];bar.Children.Add(b);return b;}
  CheckBox Check(StackPanel p,string text,bool value){var c=new CheckBox{Content=text,IsChecked=value,Margin=new Thickness(0,11,0,0),Foreground=w.Foreground};p.Children.Add(c);return c;}
- void Config(){
- var p=new StackPanel();var dlg=Modal("DeepSeek 设置",p);
+ void Config(){Config(null);}
+ void Config(Action afterSave){
+ if(afterSave!=null)configContinuation=afterSave;
+ if(ActivateTool("settings"))return;
+ var p=new StackPanel();var dlg=ToolWindow("DeepSeek 设置",p);
+ dlg.Closed+=(s,e)=>configContinuation=null;
  Caption(p,"整理流程共用一个 DeepSeek API 密钥。转写、检索和文本生成均通过 DeepSeek 官方接口，按实际用量计费。");
  Caption(p,"API 密钥");
  var key=new PasswordBox{Password=prefs.Key,Height=38,Padding=new Thickness(9,6,9,4),BorderBrush=Paint("#D6E1D9")};p.Children.Add(key);
@@ -50,11 +73,27 @@ partial class Studio{
  Act(bar,"取消").Click+=(s,e)=>dlg.Close();
  Act(bar,"保存",true).Click+=(s,e)=>{
  var v=val();if(!Regex.IsMatch(v.Model,@"^deepseek-[A-Za-z0-9.\-_]+$")||Regex.IsMatch(v.Key,@"[^\x21-\x7e]")){msg.Text="请检查模型名或密钥格式。";return;}
- Local.Write(Local.KeyFile,new Prefs{Key=v.Remember?v.Key:"",Model=v.Model,Remember=v.Remember});prefs=v;UpdateKey();dlg.Close();};
- dlg.ShowDialog();}
- void Expand(){var p=new StackPanel();var d=Modal("编辑完整对话",p,820);var edit=Edit(p,Box("Input").Text,(int)Math.Min(SystemParameters.WorkArea.Height-190,560));var bar=Actions(p);Act(bar,"取消").Click+=(s,e)=>d.Close();Act(bar,"完成",true).Click+=(s,e)=>{Box("Input").Text=edit.Text;d.Close();};d.ShowDialog();}
+ Local.Write(Local.KeyFile,new Prefs{Key=v.Remember?v.Key:"",Model=v.Model,Remember=v.Remember});prefs=v;UpdateKey();
+ var next=configContinuation;dlg.Close();
+ if(prefs.Key!=""&&next!=null)next();};
+ ShowTool("settings",dlg);}
+ void Expand(){
+ if(ActivateTool("fulltext"))return;
+ var p=new StackPanel();var d=ToolWindow("编辑完整对话",p,820);
+ var initial=Box("Input").Text;
+ var edit=Edit(p,initial,(int)Math.Min(SystemParameters.WorkArea.Height-190,560));
+ var bar=Actions(p);Act(bar,"取消").Click+=(s,e)=>d.Close();
+ Act(bar,"完成",true).Click+=(s,e)=>{
+  if(current!=null||running!=null){MessageBox.Show(d,"回到编辑页后即可应用更改。");return;}
+  if(Box("Input").Text!=initial&&Box("Input").Text!=edit.Text&&
+   MessageBox.Show(d,"主窗口已有修改。使用小窗口中的内容吗？","拾言",MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+  Box("Input").Text=edit.Text;d.Close();
+ };
+ ShowTool("fulltext",d);
+ }
  void Options(){
- var p=new StackPanel();var d=Modal("整理与创作",p,530);
+ if(ActivateTool("options"))return;
+ var p=new StackPanel();var d=ToolWindow("整理与创作",p,530);
  Caption(p,"每次整理都会生成文稿、要点、带议题图表的分层总结、结构图和竖版图卡。也可加写一篇完整文章。");
  var platform=new ComboBox{ItemsSource=new[]{"对话纪要","微信公众号","小红书图文","深度长文"},SelectedItem=draft.Medium,Height=37,Padding=new Thickness(8)};p.Children.Add(platform);
  var optional=new StackPanel();p.Children.Add(optional);
@@ -74,7 +113,7 @@ partial class Studio{
  if(web.IsChecked==true&&query.Text.Trim()==""){MessageBox.Show(d,"请填写要公开搜索的关键词。");return;}
  draft.Medium=med;draft.Target=n;draft.UseHistory=old.IsChecked==true&&med!="对话纪要";draft.Search=web.IsChecked==true;
  draft.Topic=focus.Text.Trim();draft.Angle=angle.Text.Trim();draft.Query=query.Text.Trim();
- B("Options").Content=med+"   ▾";Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};d.ShowDialog();
+ B("Options").Content=med+"   ▾";Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
  }
  string selected;
  void View(Job job,bool demo){
@@ -114,15 +153,20 @@ partial class Studio{
  }
 
  void HotspotDialog(Job job,bool demo){
- if(prefs.Key==""){Config();if(prefs.Key=="")return;}
+ if(prefs.Key==""){Config(()=>{if(current==job)HotspotDialog(job,demo);});return;}
+ string key="hotspot:"+job.Id;
+ if(ActivateTool(key))return;
+ if(!demo&&File.Exists(Local.Place(job))){
+  var saved=Local.Read<Job>(Local.Place(job));
+  job.HotspotTopics=saved.HotspotTopics;job.HotspotReports=saved.HotspotReports;
+ }
  var pane=new StackPanel();
- var dialog=Modal("热点追踪",pane,650);
+ var dialog=ToolWindow("热点追踪",pane,650);
  Caption(pane,"从纪要提取的关键主题");
  var topics=new ComboBox{Height=38,Padding=new Thickness(8),Foreground=Paint("#183C33")};
  pane.Children.Add(topics);
  var status=Caption(pane,"");
- var result=Edit(pane,"",260);result.IsReadOnly=true;
- var links=new StackPanel();pane.Children.Add(links);
+ var result=new StackPanel();pane.Children.Add(result);
  var bar=Actions(pane);
  var trends=Act(bar,"搜索热度");trends.ToolTip="在 Google Trends 查看这个主题的搜索热度";
  var copy=Act(bar,"复制");
@@ -138,21 +182,29 @@ partial class Studio{
  Action show=()=>{
   var topic=job.HotspotTopics.Count==0?null:topics.SelectedItem as string;
   shown=job.HotspotReports.LastOrDefault(report=>report.Kind!=""&&report.Topic==topic);
-  result.Text=shown==null?"查询后将在这里显示回答。":shown.Render(false);
-  links.Children.Clear();
+  result.Children.Clear();
   copy.IsEnabled=trends.IsEnabled=shown!=null;
   run.IsEnabled=active==null&&topic!=null;
   status.Text=topic==null?"正在准备提取主题。":
    shown==null?"选好主题后点击「查询资料」。":"已保存上次查询结果";
-  if(shown==null||shown.Sources.Count==0)return;
-  Caption(links,"参考来源");
-  foreach(var source in shown.Sources){
-   var item=source;
-   var button=new Button{Content=new TextBlock{Text=(item.Date==""?"":item.Date+"  ")+item.Title,TextWrapping=TextWrapping.Wrap},
-    Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
-    HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
-   button.Click+=(s,e)=>open(item.Url);
-   links.Children.Add(button);
+  if(shown==null){Caption(result,"查询后将在这里显示回答与对应资料。");return;}
+  foreach(var answer in shown.DisplayAnswers()){
+   var card=new StackPanel();
+   card.Children.Add(new TextBlock{Text=answer.Need,FontSize=16,FontWeight=FontWeights.SemiBold,
+    Foreground=Paint("#163F36"),TextWrapping=TextWrapping.Wrap});
+   Caption(card,answer.Text);
+   foreach(var source in answer.Sources){
+    var item=source;
+    var link=new TextBlock{Text=item.Title+(item.Date==""?"":"  ·  "+item.Date),TextWrapping=TextWrapping.Wrap,
+     TextDecorations=TextDecorations.Underline};
+    var button=new Button{Content=link,Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
+     HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
+    button.Click+=(s,e)=>open(item.Url);
+    card.Children.Add(button);
+   }
+   result.Children.Add(new Border{Child=card,Background=Brushes.White,BorderBrush=Paint("#CFE3DA"),
+    BorderThickness=new Thickness(1,1,1,1),CornerRadius=new CornerRadius(7),Padding=new Thickness(14,10,14,9),
+    Margin=new Thickness(0,0,0,8)});
   }
  };
  Action bindTopics=()=>{
@@ -184,9 +236,9 @@ partial class Studio{
   var found=await Hotspots.Discover(job,api,ct);
   ct.ThrowIfCancellationRequested();
   if(found.Count==0){status.Text="没有提取出可公开查询的主题，点击「提取搜索主题」重试。";return;}
-  var previous=job.HotspotTopics;job.HotspotTopics=found;
-  try{if(!demo)Local.Write(Local.Place(job),job);}
-  catch{job.HotspotTopics=previous;throw;}
+  if(!demo)Local.SaveHotspots(job,found,null);
+  job.HotspotTopics=found;
+  if(current!=null&&current.Id==job.Id)current.HotspotTopics=found;
   bindTopics();
   status.Text="已提取 "+found.Count+" 个主题。选一个查看资料。";
  });
@@ -197,16 +249,16 @@ partial class Studio{
   await operate(async(api,ct)=>{
    var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct);
    ct.ThrowIfCancellationRequested();
-   var previous=job.HotspotReports;
-   job.HotspotReports=previous.Where(item=>item.Kind==""||item.Topic!=topic.Title).Concat(new[]{report}).ToList();
-   try{if(!demo)Local.Write(Local.Place(job),job);}
-   catch{job.HotspotReports=previous;throw;}
+   var reports=job.HotspotReports.Where(item=>item.Kind==""||item.Topic!=topic.Title).Concat(new[]{report}).ToList();
+   if(!demo)Local.SaveHotspots(job,null,reports);
+   job.HotspotReports=reports;
+   if(current!=null&&current.Id==job.Id)current.HotspotReports=reports;
    show();
    status.Text=demo?"示例查询已完成。":"查询完成，已保存到对应会议记录。";
   });
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
- dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
+ dialog.Closed+=(s,e)=>{if(active!=null)active.Cancel();};
  bindTopics();
  EventHandler onRendered=null;
  onRendered=async(s,e)=>{
@@ -214,13 +266,15 @@ partial class Studio{
   if(job.HotspotTopics.Count==0)await discoverTopics();
  };
  dialog.ContentRendered+=onRendered;
- dialog.ShowDialog();
+ ShowTool(key,dialog);
  }
 
  void VideoDialog(Job job){
- if(prefs.Key==""){Config();if(prefs.Key=="")return;}
+ if(prefs.Key==""){Config(()=>{if(current==job)VideoDialog(job);});return;}
+ string key="video:"+job.Id;
+ if(ActivateTool(key))return;
  var pane=new StackPanel();
- var dialog=Modal("生成竖屏视频",pane,650);
+ var dialog=ToolWindow("生成竖屏视频",pane,650);
  Caption(pane,"选一个会议议题。脚本和配音使用已配置的 DeepSeek，视频在本机合成。");
  var topics=TopicPicker(job);
  pane.Children.Add(topics);
@@ -286,8 +340,8 @@ partial class Studio{
   finally{active=null;cancel.Dispose();refresh();}
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
- dialog.Closing+=(s,e)=>{if(active!=null){e.Cancel=true;active.Cancel();}};
- dialog.ShowDialog();
+ dialog.Closed+=(s,e)=>{if(active!=null)active.Cancel();};
+ ShowTool(key,dialog);
  }
 
  void Page(Job j,string kind,string text){

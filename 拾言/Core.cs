@@ -63,6 +63,29 @@ static class Local{
  try{File.Replace(tmp,path,null);}catch(IOException){File.Copy(tmp,path,true);}
  }else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}
  }
+ static readonly object MeetingWrites=new object();
+
+ public static void SaveMeeting(Job job){
+  lock(MeetingWrites){
+   var path=Place(job);
+   if(File.Exists(path)){
+    var saved=Read<Job>(path);
+    job.HotspotTopics=saved.HotspotTopics;
+    job.HotspotReports=saved.HotspotReports;
+   }
+   Write(path,job);
+  }
+ }
+ public static void SaveHotspots(Job job,List<HotspotTopic> topics,List<HotspotReport> reports){
+  lock(MeetingWrites){
+   var path=Place(job);
+   if(!File.Exists(path))throw new IOException("这条会议记录已关闭或删除。");
+   var saved=Read<Job>(path);
+   if(topics!=null)saved.HotspotTopics=topics;
+   if(reports!=null)saved.HotspotReports=reports;
+   Write(path,saved);
+  }
+ }
  public static T Read<T>(string path){return Json().Deserialize<T>(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));}
  public static IEnumerable<Job> History(){
  if(Directory.Exists(Data))foreach(var file in Directory.GetFiles(Data,"*.syn").OrderByDescending(x=>x)){
@@ -171,11 +194,13 @@ class Deep : IDisposable{
  return sources;
  }
  public async Task<string> News(string query){
- var sources=await SearchSources(query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),6);
+ bool xidian=Hotspots.IsCampusSchedule(query);
+ var sources=xidian?Hotspots.ReferenceSources(await SearchSources(Hotspots.SearchQuery(new HotspotTopic{Query=query,Kind="schedule"}),10),true):
+  await SearchSources(query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),6);
  var b=new StringBuilder();int i=0;
  foreach(var source in sources)
  b.AppendLine("["+ (++i)+"] "+source.Title+" "+source.Date).AppendLine(source.Url).AppendLine(Local.Cut(source.Excerpt,520)).AppendLine();
- return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:"本次未检索到相关来源，请勿杜撰热点。";
+ return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:(xidian?"未找到对应的西安电子科技大学官方通知。":"本次未检索到相关来源，请勿杜撰热点。");
  }
 }
 }
