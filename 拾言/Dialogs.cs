@@ -118,7 +118,8 @@ partial class Studio{
  Action<bool> change=initial=>{
   var med=(string)platform.SelectedItem;bool red=med=="小红书图文";
   old.Visibility=optional.Visibility=Vis(med!="对话纪要");
-  focusLabel.Text=red?"主题  ·  留空时生成会议概要":"主题  ·  留空时从对话提取";
+  focusLabel.Text=red?"主题  ·  留空时生成会议概要":med=="微信公众号"
+   ?"主题  ·  留空时生成会议纪要":"主题  ·  留空时从对话提取";
   suggested.Visibility=Vis(red&&choices.Count>1);
   themeLabel.Visibility=theme.Visibility=Vis(red);
   photos.Visibility=Vis(med=="微信公众号");

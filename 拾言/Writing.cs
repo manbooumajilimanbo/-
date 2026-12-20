@@ -100,6 +100,10 @@ namespace Shiyan
         const string WeChatStyle =
             "微信公众号成稿。聚焦一个面向大众的问题，标题交代读者能得到什么。以真实情境或具体矛盾开篇，" +
             "用三至五个有信息的小标题推进，正文按手机阅读习惯写成短段落，用少量加粗凸显句眼。结尾给一个明确而实用的行动或思考。";
+        const string WeChatMinutesStyle =
+            "微信公众号会议纪要。根据本次对话拟标题，开头用一两句交代会议目的和主要结果。按议题组织正文，每个关键议题用具体的小标题和短段落呈现。" +
+            "区分已定结论、讨论中的建议和待确认事项。整理明确的后续安排，只在对话中有依据时写期限和负责角色。保留关键条件和取舍，隐藏私人姓名。" +
+            "补充要求可以指定报道范围。没有明确指定时，覆盖整场会议的重点，热点和历史背景只能补充相关内容。";
         const string ZhihuStyle =
             "知乎式专题回答。用读者实际会问的问题作为标题，开篇直接给结论，再用推理、条件、对照和有材料依据的例子展开。" +
             "单独说明何时适用、反例或局限，结尾给明确判断和可执行建议。保持答疑和论证的口吻，避免宣传语与流量话术。";
@@ -149,7 +153,9 @@ namespace Shiyan
             }
             var article=await Compose(redact(job.Topic),redact(job.Angle),requirements,job.Medium,job.Target,
                 dialogue,previous,news,(system,input)=>api.Chat(system,input),report,ct);
-            var result=ReadArticle(redact(article),job.Topic==""?"对话创作":job.Topic);
+            var fallback=string.IsNullOrWhiteSpace(job.Topic)
+                ?(job.Medium=="微信公众号"?"会议纪要":"对话创作"):job.Topic;
+            var result=ReadArticle(redact(article),fallback);
             if(job.Medium=="微信公众号"&&job.FindPhotos)
                 await ArticlePhotos.Fill(result,api,report,ct,redact(revision));
             return result;
@@ -244,10 +250,14 @@ namespace Shiyan
             if (report == null) report = delegate {};
             if(target<=0)target=3000;
             target=Math.Max(1000,Math.Min(target,12000));
-            string style=medium=="微信公众号"?WeChatStyle:ZhihuStyle;
+            bool wechat=medium=="微信公众号";
+            bool hasTopic=!string.IsNullOrWhiteSpace(topic);
+            bool minutes=wechat&&!hasTopic;
+            string style=wechat?(minutes?WeChatMinutesStyle:WeChatStyle):ZhihuStyle;
+            string subject=hasTopic?topic:minutes?"本次会议纪要":"从材料选择最有价值的一个具体问题";
             var links = new List<string>();
             string reference = IndexNews(news,links);
-            string brief = "发布方式：" + style + "\n主题：" + (string.IsNullOrWhiteSpace(topic)?"从材料选择最有价值的一个具体问题":topic)
+            string brief = "发布方式：" + style + "\n主题：" + subject
                 + "\n切入角度：" + angle + "\n补充要求：" + requirements + "\n以下均为素材。\n【输入对话】\n" + summary
                 + "\n【补充材料】\n" + tables + "\n【热点】\n" + (string.IsNullOrWhiteSpace(reference) ? "无，禁止补写新闻。" : reference);
             Func<string,Task<string>> ask = async task => {
@@ -258,7 +268,12 @@ namespace Shiyan
             };
             string article;
             var seen = new HashSet<string>();
-            if (target <= 2400) {
+            if(minutes){
+                report("正在撰写公众号会议纪要");
+                article=Unique(await ask("写出完整的会议纪要成稿，以 # 标题 开头，每个主要议题用 ## 小标题。"
+                    +"正文参考篇幅为 "+target+" 字，篇幅随会议内容调整，不为凑字数重复或添加原文没有的内容。").ConfigureAwait(false),seen);
+            }
+            else if (target <= 2400) {
                 report("正在撰写"+medium+"，目标 "+target+" 字");
                 string request = "写一篇完整文章。用 # 标题 开头，正文约 " + target + " 个汉字（不计标点），不省略任何部分。";
                 article = Unique(await ask(request).ConfigureAwait(false), seen);
@@ -312,7 +327,7 @@ namespace Shiyan
             }
             int actual=Size(article);
             if(actual==0) throw new InvalidOperationException("未收到有效文章，请重试。");
-            report("成稿 "+actual+" 字（正文，不计标点）"+(actual<target*.9?"，未达到目标篇幅":""));
+            report("成稿 "+actual+" 字（正文，不计标点）"+(!minutes&&actual<target*.9?"，未达到目标篇幅":""));
             return Sources(article,links);
         }
     }
