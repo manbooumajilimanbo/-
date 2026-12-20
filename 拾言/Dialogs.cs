@@ -94,38 +94,58 @@ partial class Studio{
  void Options(){
  if(ActivateTool("options"))return;
  var p=new StackPanel();var d=ToolWindow("整理与创作",p,530);
- Caption(p,"每次整理都会生成文稿、要点、带议题图表的分层总结、结构图和竖版图卡。也可加写一篇完整文章。");
+ Caption(p,"选择你希望拿到的成品。");
  var platform=new ComboBox{ItemsSource=new[]{"对话纪要","微信公众号","小红书图文","深度长文"},SelectedItem=draft.Medium,Height=37,Padding=new Thickness(8)};p.Children.Add(platform);
+ var description=Caption(p,"");
  var optional=new StackPanel();p.Children.Add(optional);
  var title=Caption(optional,"目标字数");var words=Edit(optional,draft.Target.ToString());
  Caption(p,"主题  ·  留空时从对话提取");var focus=Edit(p,draft.Topic);
  Caption(p,"聚焦角度  ·  例如给刚入职的产品经理看的项目复盘");var angle=Edit(p,draft.Angle);
  var old=Check(p,"写文章时检索本地历史，将相关片段发送至 DeepSeek",draft.UseHistory);
- var web=Check(p,"追踪近期热点，附来源，写文章时结合相关报道",draft.Search);
+ var web=Check(p,"查找热点素材，并在创作时融合相关报道",draft.Search);
  var sub=new StackPanel{Visibility=Vis(draft.Search)};p.Children.Add(sub);Caption(sub,"公开检索词  ·  仅发送此处的关键词到 DeepSeek 搜索");var query=Edit(sub,draft.Query);
  web.Click+=(s,e)=>sub.Visibility=Vis(web.IsChecked==true);
- Action<bool> change=initial=>{var med=(string)platform.SelectedItem;bool red=med=="小红书图文";old.Visibility=optional.Visibility=Vis(med!="对话纪要");title.Text=red?"目标字数  ·  500 至 900":"目标字数  ·  1,000 至 12,000，长文将分节撰写";if(!initial)words.Text=red?"750":med=="深度长文"?"10000":"2000";};
+ Action<bool> change=initial=>{
+  var med=(string)platform.SelectedItem;bool red=med=="小红书图文";
+  old.Visibility=optional.Visibility=Vis(med!="对话纪要");
+  title.Text=red?"笔记正文目标字数  ·  500 至 900":"正文目标字数  ·  1,000 至 12,000";
+  description.Text=med=="微信公众号"?"生成公众号标题、摘要、排版正文与封面。":
+   red?"生成小红书发布文案与一套竖版组图。":
+   med=="深度长文"?"生成知乎式专题长文，含结论、论证、案例和适用边界。":
+   "生成分层纪要、议题图表、要点、结构图及图文卡。";
+  if(!initial)words.Text=red?"650":med=="深度长文"?"10000":"1600";
+ };
  change(true);platform.SelectionChanged+=(s,e)=>change(false);
  var bar=Actions(p);Act(bar,"取消").Click+=(s,e)=>d.Close();
  Act(bar,"应用",true).Click+=(s,e)=>{
  var med=(string)platform.SelectedItem;bool red=med=="小红书图文";int n=2000;
  if(med!="对话纪要"&&(!int.TryParse(words.Text.Trim(),out n)||n<(red?500:1000)||n>(red?900:12000))){MessageBox.Show(d,title.Text);return;}
- if(web.IsChecked==true&&query.Text.Trim()==""){MessageBox.Show(d,"请填写要公开搜索的关键词。");return;}
+ if(web.IsChecked==true&&query.Text.Trim()==""&&(med=="对话纪要"||draft.HotspotReports.Count==0)){MessageBox.Show(d,"请填写要公开搜索的关键词。");return;}
  draft.Medium=med;draft.Target=n;draft.UseHistory=old.IsChecked==true&&med!="对话纪要";draft.Search=web.IsChecked==true;
  draft.Topic=focus.Text.Trim();draft.Angle=angle.Text.Trim();draft.Query=query.Text.Trim();
- B("Options").Content=med+"   ▾";Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
+ B("Options").Content=med+"   ▾";Steps(-2);Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
  }
- string selected;
+ string selected,selectedHtml;
  void View(Job job,bool demo){
  current=job;example=demo;Base(false);
  var tabs=F<WrapPanel>("Tabs");tabs.Children.Clear();
  T("Heading").Text=(demo?"示例   /   ":"")+(job.Title==""?"未完成的整理":job.Title);
  var pages=new Dictionary<string,string>();
+ if(job.Post!=null){
+  var post=job.Post;
+  string kind=job.Medium=="微信公众号"?"公众号成稿":job.Medium=="小红书图文"?"小红书发布稿":"知乎长文";
+  string digest=job.Medium=="微信公众号"&&post.Digest!=""?"**摘要**　"+post.Digest+"\n\n":"";
+  pages.Add(kind,"# "+post.Title+"\n\n"+digest+post.Body);
+  if(job.Medium=="微信公众号"||job.Medium=="小红书图文")pages.Add("发布配图",post.Title);
+  if(job.Search)pages.Add("热点素材",(job.News+"\n\n"+job.HotspotsDocument()).Trim());
+ }else{
  pages.Add("总结",job.Summary);pages.Add("要点",job.Points);
  if(job.Nodes.Count>0){
  pages.Add("结构图",job.MapTitle+"\n"+string.Join("\n",job.Nodes.Select(t=>t[0]+"："+t[1]))+"\n\n"+job.Prompt);
  pages.Add("图文卡",string.Join("\n\n",job.Cards.Select(k=>k[0]+"\n"+k[1])));}
- pages.Add("文章",job.Article);pages.Add("热点",job.News);pages.Add("原文",job.Raw);
+ pages.Add("文章",job.Article);pages.Add("热点",job.News);
+ }
+ pages.Add("原文",job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
@@ -135,13 +155,13 @@ partial class Studio{
  if(first==null)first=btn;
  }
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
- if(job.Notes!=null&&job.Notes.Topics.Count>0){
+ if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
  Act(tabs,"热点追踪").Click+=(s,e)=>HotspotDialog(job,demo);
  Act(tabs,"视频").Click+=(s,e)=>VideoDialog(job);
  }
  Act(tabs,"带回编辑").Click+=(s,e)=>{
  if((Box("Input").Text.Length>0||draft.Paths.Count>0)&&Box("Input").Text!=job.Raw&&!Yes("使用这份对话替换编辑框中的草稿？"))return;
- Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory});};
+ Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory,HotspotReports=job.HotspotReports.ToList()});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
  Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
@@ -346,14 +366,21 @@ partial class Studio{
 
  void Page(Job j,string kind,string text){
  bool pointsPage=kind=="要点";
+ selectedHtml=null;
  selected=kind=="总结"?j.SummaryDocument():text;
+ B("Copy").Content="复制";
+ if(kind=="公众号成稿"){
+  selected=j.Post.Body;selectedHtml=Writing.HtmlClipboard(Writing.ArticleHtml(selected));B("Copy").Content="复制排版正文";
+ }else if(kind=="小红书发布稿"){
+  selected=j.Post.Title+"\n\n"+j.Post.Body;B("Copy").Content="复制发布文案";
+ }
  var r=F<RichTextBox>("Reader");r.IsDocumentEnabled=pointsPage;
  var p=F<StackPanel>("Images");p.Children.Clear();
- bool picture=kind=="结构图"||kind=="图文卡";
+ bool picture=kind=="结构图"||kind=="图文卡"||kind=="发布配图";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
  foreach(byte[] data in Flow.Pictures(j,kind)){
- p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"?480:1500,Margin=new Thickness(0,5,0,10)});}
+ p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"||(kind=="发布配图"&&j.Medium=="小红书图文")?480:1500,Margin=new Thickness(0,5,0,10)});}
  if(kind=="结构图"&&j.Prompt!="")Caption(p,"绘图提示词   "+j.Prompt);
  if(p.Children.Count==0)Caption(p,text);
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;

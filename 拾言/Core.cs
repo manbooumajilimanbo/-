@@ -20,6 +20,7 @@ public class Job {
  public List<List<MeetingPoint>> PointBatches=new List<List<MeetingPoint>>();
  public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
  public MeetingNotes Notes;
+ public PublishedPost Post;
  public List<HotspotReport> HotspotReports=new List<HotspotReport>();
  public List<HotspotTopic> HotspotTopics=new List<HotspotTopic>();
  public int Target=2000;

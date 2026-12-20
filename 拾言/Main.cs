@@ -75,7 +75,17 @@ partial class Studio{
  B("Cancel").Click+=(s,e)=>{if(running!=null)running.Cancel();};
  B("Start").Click+=async(s,e)=>await Go();
  B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
- B("Copy").Click+=(s,e)=>{if(!string.IsNullOrEmpty(selected)){Clipboard.SetText(selected);Notify("已复制当前页文字。");}};
+ B("Copy").Click+=(s,e)=>{
+ if(string.IsNullOrEmpty(selected))return;
+ if(selectedHtml==null)Clipboard.SetText(selected);
+ else{
+  var data=new DataObject();
+  data.SetData(DataFormats.UnicodeText,selected);
+  data.SetData(DataFormats.Html,selectedHtml);
+  Clipboard.SetDataObject(data,true);
+ }
+ Notify("已复制当前页内容。");
+ };
  B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){CloseTool("hotspot:"+current.Id);CloseTool("video:"+current.Id);File.Delete(Local.Place(current));Reset(new Job());History();}};
  Box("Input").TextChanged+=(s,e)=>{int length=Box("Input").Text.Length;T("Count").Text=length>0?length.ToString("N0")+" 字":"";Show("Hint",length==0);};
  Box("Req").TextChanged+=(s,e)=>Show("Hint2",Box("Req").Text.Length==0);
@@ -123,9 +133,13 @@ partial class Studio{
  catch(Exception ex){Error(ex.Message);}finally{mic.Dispose();mic=null;T("MicText").Text="录音";T("MicText").Foreground=Paint("#254842");LockRecording(false);}
  }}
  void LockRecording(bool locked){foreach(string n in new[]{"New","Example","OpenDemo","Start","Hist"})F<FrameworkElement>(n).IsEnabled=!locked;Show("Count",!locked);}
- void Steps(int step){
+ void Steps(int step,Job mode=null){
  var row=F<UniformGrid>("Stages");row.Children.Clear();
- int i=0;foreach(string title in new[]{"清洗文稿","抽取要点","分层总结","议题图表","设计图文"}){
+ var job=mode??draft;
+ string[] labels=job.Medium=="对话纪要"?new[]{"清洗文稿","抽取要点","分层总结","议题图表","设计图文"}:
+  job.Search?new[]{"整理素材","热点素材","生成成稿"}:new[]{"整理素材","生成成稿"};
+ row.Columns=labels.Length;
+ int i=0;foreach(string title in labels){
  var active=i==step;var done=i<step;
  var p=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
  p.Children.Add(new Border{Background=Paint(active?"#F8C758":done?"#137860":"#DCEBE2"),Width=24,Height=24,CornerRadius=new CornerRadius(12),Child=new TextBlock{Text=done?"✓":((char)(65+i)).ToString(),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center,FontWeight=FontWeights.Bold,Foreground=done?Brushes.White:Paint("#1C583E"),FontSize=12}});
@@ -154,13 +168,14 @@ partial class Studio{
  }
  Job j=resume;
  if(j==null){draft.Original=Box("Input").Text.Trim();draft.Request=Box("Req").Text.Trim();j=Local.Json().Deserialize<Job>(Local.Json().Serialize(draft));}
+ if(resume==null&&j.Medium=="对话纪要")j.HotspotReports.Clear();
  running=new CancellationTokenSource();var ct=running.Token;
  foreach(string name in new[]{"New","OpenDemo","Example","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back"})F<FrameworkElement>(name).IsEnabled=false;
  Show("ProgressBox",true);Show("Stages",true);T("Progress").Text="准备开始…";
  B("Start").Content="整理中…";string err=null;
  try{
  using(var api=new Deep(prefs,ct)){
- await Task.Run(()=>Flow.Run(j,api,(i,text)=>w.Dispatcher.Invoke(()=>{Steps(i);T("Progress").Text=text;}),ct));}
+ await Task.Run(()=>Flow.Run(j,api,(i,text)=>w.Dispatcher.Invoke(()=>{Steps(i,j);T("Progress").Text=text;}),ct));}
  }catch(OperationCanceledException){err="已取消。";}catch(Exception ex){err=ex.Message;}
  finally{
  running.Dispose();running=null;

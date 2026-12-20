@@ -416,6 +416,62 @@ namespace Shiyan
             }
         }
 
+        internal static byte[] PublicationCover(PublishedPost post)
+        {
+            using(var sheet=new Sheet(900,500))
+            {
+                sheet.Rect(0,0,900,500,Sea);
+                sheet.Ring(795,411,146,3,Mint);
+                sheet.Ring(795,411,114,3,Mint);
+                sheet.Rect(58,53,76,8,Gold,4);
+                var title=sheet.Heading(post.Title,60,740);
+                sheet.Block(title,58,92,60,75,White,true);
+                return sheet.Save();
+            }
+        }
+
+        internal static byte[] RedCard(PublishCard card)
+        {
+            var coral=Color.FromArgb(180,57,63);
+            var blush=Color.FromArgb(255,232,230);
+            using(var sheet=new Sheet(1080,1440))
+            {
+                sheet.Rect(0,0,1080,1440,Color.FromArgb(255,248,245));
+                sheet.Rect(66,70,89,12,coral,6);
+                var title=sheet.Heading(card.Title,card.Layout=="cover"?88:67,910);
+                int y=135+title.Length*(card.Layout=="cover"?109:84);
+                sheet.Block(title,72,132,card.Layout=="cover"?88:67,card.Layout=="cover"?109:84,Ink,true);
+                if(card.Layout=="cover"){
+                    sheet.Rect(70,y+65,932,1440-y-135,blush,39);
+                    sheet.Ring(820,1065,100,5,coral);
+                    sheet.Ring(820,1065,143,4,coral);
+                    sheet.Block(sheet.Wrap(card.Lines[0],52,760,true),126,y+135,52,71,coral,true);
+                    return sheet.Save();
+                }
+                if(card.Layout=="compare"){
+                    for(int index=0;index<2;index++){
+                        var item=card.Lines[index];
+                        int x=70+index*480;
+                        sheet.Rect(x,y+72,452,510,index==0?blush:Mint,24);
+                        sheet.Block(sheet.Wrap(item,43,372,true),x+39,y+124,43,61,Ink,true);
+                    }
+                    return sheet.Save();
+                }
+                for(int index=0;index<card.Lines.Count;index++){
+                    var lines=sheet.Wrap(card.Lines[index],43,810);
+                    int height=lines.Length*58+49;
+                    sheet.Rect(72,y+35,932,height,index%2==0?blush:White,22);
+                    if(card.Layout=="steps"){
+                        sheet.Rect(99,y+58,50,50,coral,25);
+                        sheet.Center((index+1).ToString(),124,y+65,27,White,true);
+                    }else sheet.Rect(105,y+64,22,22,coral,6);
+                    sheet.Block(lines,174,y+53,43,58,Ink,card.Layout=="takeaway");
+                    y+=height+16;
+                }
+                return sheet.Save();
+            }
+        }
+
         public static byte[] Card(string category,string title,string body,int index,int count)
         {
             using (var s = new Sheet(1080,1440))

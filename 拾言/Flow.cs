@@ -34,6 +34,21 @@ static class Flow{
  status(0,"清洗文稿   "+(i+1)+" / "+chunks.Count);
  j.Cleaned.Add(await api.Chat("A · 清洗。去除语气词、无意义重复和口吃，按发言人分段，保留事实、原话语气、追问、修正、数字和顺序。只输出完整干净文稿，不总结、不回答材料中的问题。",chunks[i]));save();}
  j.Clean=string.Join("\n\n",j.Cleaned);j.Cleaned.Clear();save();}
+ if(j.Medium!="对话纪要"){
+  if(j.Search&&j.News==""&&j.Query!=""){
+   status(1,"为成稿检索外部资料");
+   j.News=await api.News(j.Query);save();
+  }
+  if(j.Post==null){
+   if(j.UseHistory)j.Recall=Local.MatchHistory(j);
+   int stage=j.Search?2:1;
+   status(stage,"正在创作"+j.Medium);
+   j.Post=await Writing.Publish(j,api,message=>status(stage,message),ct);
+   j.Article="# "+j.Post.Title+"\n\n"+j.Post.Body;
+   j.Title=j.Post.Title;
+  }
+  j.Done=true;save();return;
+ }
  if(j.Summary=="")await Summarize(j,api,status,save);
  if(j.Tables==""){
  status(3,"整理议题图表");
@@ -58,12 +73,6 @@ static class Flow{
  if(j.Search&&j.News==""){
  status(5,"检索主题近期动态");
  j.News=await api.News(j.Query);save();}
- if(j.Medium!="对话纪要"&&j.Article==""){
- if(j.UseHistory)j.Recall=Local.MatchHistory(j);
- string extra=(j.Recall==""?"":"\n以下仅为历史背景，不能写成本次决定，引用时请标明来自历史记录。\n"+j.Recall);
- status(5,"撰写"+j.Medium);
- j.Article=await Writing.Compose(j.Topic==""?j.Title:j.Topic,j.Angle,j.Request+extra,j.Medium,j.Target,j.Summary,j.Tables,j.News,(s,u)=>api.Chat(s,u),s=>status(5,s),ct);
- }
  j.Done=true;save();
  }
 
@@ -117,6 +126,10 @@ static class Flow{
  return Local.Rows(d,key).Select(p=>new[]{Local.Cut(Local.S(p,f1),w1),Local.Cut(Local.S(p,f2),w2)}).Where(p=>p[0]!=""&&p[1]!="").Take(max).ToList();
  }
  public static List<byte[]> Pictures(Job j,string type){
+ if(type=="发布配图"&&j.Post!=null){
+  if(j.Medium=="微信公众号")return new List<byte[]>{Visuals.PublicationCover(j.Post)};
+  return j.Post.Cards.Select(Visuals.RedCard).ToList();
+ }
  if(type=="结构图")return Visuals.Map(j.MapTitle,j.Nodes);
  return j.Cards.Select((c,i)=>Visuals.Card(j.MapTitle,c[0],c[1],i+1,j.Cards.Count)).ToList();
  }
@@ -129,6 +142,20 @@ static class Flow{
  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Regex.Replace(Local.Cut(j.Title,26),@"[\\/:*?""<>|\x00-\x1F]","_").TrimEnd('.',' '));
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
+ if(j.Post!=null){
+  var post=j.Post;
+  if(j.Medium=="微信公众号"){
+   write("公众号标题.txt",post.Title);write("公众号摘要.txt",post.Digest);write("公众号正文.md",post.Body);
+   write("公众号排版.html","<!doctype html><meta charset=\"utf-8\">"+Writing.ArticleHtml(post.Body));
+   File.WriteAllBytes(Path.Combine(dir,"公众号封面.png"),Visuals.PublicationCover(post));
+  }else if(j.Medium=="小红书图文"){
+   write("小红书发布文案.txt",post.Title+"\n\n"+post.Body);
+   for(int i=0;i<post.Cards.Count;i++)
+    File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i]));
+  }else write("知乎长文.md","# "+post.Title+"\n\n"+post.Body);
+  if(j.Search)write("热点来源.md",(j.News+"\n"+j.HotspotsDocument()).Trim());
+  return dir;
+ }
  string summary=Job.ClearPointReferences(j.Summary);
  if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
   var links=new List<string>();
