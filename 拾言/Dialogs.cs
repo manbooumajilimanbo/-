@@ -224,12 +224,12 @@ partial class Studio{
  suggestedPane.Children.Add(topics);
  var suggestions=Actions(suggestedPane);
  var discover=Act(suggestions,"提取搜索主题");
- var run=Act(suggestions,"查询资料",true);
+ var run=Act(suggestions,"提问并查询",true);
  Caption(questionPane,"输入想查的公开问题，例如「西电今年大创什么时候报名？」");
  var question=Edit(questionPane,"",68);
  question.MaxLength=Hotspots.QuestionLimit;
  System.Windows.Automation.AutomationProperties.SetName(question,"想查询的热点问题");
- var ask=Act(Actions(questionPane),"查询问题",true);
+ var ask=Act(Actions(questionPane),"提问并查询",true);
  var status=Caption(pane,"");
  var result=new StackPanel();pane.Children.Add(result);
  var bar=Actions(pane);
@@ -255,16 +255,25 @@ partial class Studio{
   copy.IsEnabled=trends.IsEnabled=shown!=null;
   updateInput();
   status.Text=shown!=null?"上次查询 · "+shown.CheckedOn:
-   custom?"仅发送输入的问题用于检索。":topic==null?"可以提取纪要主题，也可以直接自由提问。":"选好主题后点击「查询资料」。";
+   custom?"Agent 会回答输入的问题，并列出参考来源。":topic==null?"可以提取纪要主题，也可以直接自由提问。":"选好主题后点击「提问并查询」。";
   if(shown==null)return;
   if(custom)result.Children.Add(new TextBlock{Text=shown.Topic,FontWeight=FontWeights.Bold,FontSize=17,
    TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
-  foreach(var answer in shown.DisplayAnswers()){
-   var card=new StackPanel();
-   card.Children.Add(new TextBlock{Text=answer.Need,FontSize=16,FontWeight=FontWeights.SemiBold,
+  var card=new StackPanel();
+  Action<string> heading=label=>card.Children.Add(new TextBlock{Text=label,FontSize=16,FontWeight=FontWeights.SemiBold,
     Foreground=Paint("#163F36"),TextWrapping=TextWrapping.Wrap});
+  if(shown.Explanation!=""){
+   heading("Agent 回答");
+   Caption(card,shown.Explanation);
+  }
+  foreach(var answer in shown.DisplayAnswers()){
+   heading(answer.Need);
    Caption(card,answer.Text);
-   foreach(var source in answer.Sources){
+  }
+  var sources=shown.DisplaySources().ToList();
+  if(sources.Count>0){
+   heading("参考来源");
+   foreach(var source in sources){
     var item=source;
     var link=new TextBlock{Text=item.Title+(item.Date==""?"":"  ·  "+item.Date),TextWrapping=TextWrapping.Wrap,
      TextDecorations=TextDecorations.Underline};
@@ -273,10 +282,11 @@ partial class Studio{
     button.Click+=(s,e)=>open(item.Url);
     card.Children.Add(button);
    }
-   result.Children.Add(new Border{Child=card,Background=Brushes.White,BorderBrush=Paint("#CFE3DA"),
-    BorderThickness=new Thickness(1,1,1,1),CornerRadius=new CornerRadius(7),Padding=new Thickness(14,10,14,9),
-    Margin=new Thickness(0,0,0,8)});
   }
+  if(shown.SourceNote!="")Caption(card,shown.SourceNote);
+  result.Children.Add(new Border{Child=card,Background=Brushes.White,BorderBrush=Paint("#CFE3DA"),
+   BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(14,10,14,9),
+   Margin=new Thickness(0,0,0,8)});
  };
  Action bindTopics=()=>{
   bool ready=job.HotspotTopics.Count>0;
@@ -315,11 +325,11 @@ partial class Studio{
   job.HotspotTopics=found;
   if(current!=null&&current.Id==job.Id)current.HotspotTopics=found;
   bindTopics();
-  status.Text="已提取 "+found.Count+" 个主题。选一个查看资料。";
+  status.Text="已提取 "+found.Count+" 个主题。选一个向 Agent 提问。";
  });
  discover.Click+=async(s,e)=>await discoverTopics();
  Func<HotspotTopic,System.Threading.Tasks.Task> lookup=topic=>operate(async(api,ct)=>{
-   var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct);
+   var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct,job);
    ct.ThrowIfCancellationRequested();
    var reports=job.HotspotReports.Where(item=>item.Kind==""||item.CustomQuestion!=topic.CustomQuestion||
     !string.Equals(item.Topic,topic.Title,StringComparison.OrdinalIgnoreCase)).Concat(new[]{report}).ToList();
