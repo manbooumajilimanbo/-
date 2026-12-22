@@ -74,7 +74,7 @@ partial class Studio{
  B("Record").Click+=(s,e)=>Record();
  B("Cancel").Click+=(s,e)=>{if(running!=null)running.Cancel();};
  B("Start").Click+=async(s,e)=>await Go();
- B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
+ B("Export").Click+=async(s,e)=>await SaveExport();
  B("Copy").Click+=(s,e)=>{
  if(string.IsNullOrEmpty(selected))return;
  CopyText(selected,selectedWeChat==null?null:Writing.WeChatClipboard(selectedWeChat));
@@ -89,6 +89,24 @@ partial class Studio{
  w.PreviewDrop+=(s,e)=>{if(current==null&&running==null&&e.Data.GetDataPresent(DataFormats.FileDrop)){AddFiles((string[])e.Data.GetData(DataFormats.FileDrop));e.Handled=true;}};
  w.PreviewKeyDown+=async(s,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.Enter&&current==null&&running==null){e.Handled=true;await Go();}};
  w.Closing+=(s,e)=>{if(running!=null){e.Cancel=true;closeAfterRun=true;running.Cancel();Notify("正在保存进度，完成后自动关闭。");}if(mic!=null)Record();};
+ }
+ async Task SaveExport(){
+  var job=current;
+  if(job==null)return;
+  var save=new SaveFileDialog{Title="保存全部导出文件",Filter="ZIP 压缩包|*.zip",
+   FileName=Flow.ExportTitle(job)+"-拾言.zip",DefaultExt=".zip",AddExtension=true,OverwritePrompt=true};
+  if(save.ShowDialog(w)!=true)return;
+  string path=save.FileName;
+  bool overwrite=File.Exists(path);
+  B("Export").IsEnabled=false;
+  Notify("正在打包导出文件…");
+  try{
+   await Task.Run(()=>Flow.ExportArchive(job,path,overwrite));
+   Notify("已保存："+path);
+  }catch(Exception ex){
+   Notify("保存失败。");
+   Error(ex.Message);
+  }finally{B("Export").IsEnabled=true;}
  }
  static bool PublicationMode(Job job){
   return job.Medium=="微信公众号"||job.Medium=="小红书图文";

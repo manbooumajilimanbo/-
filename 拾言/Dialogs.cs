@@ -188,7 +188,7 @@ partial class Studio{
  Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory,HotspotReports=job.HotspotReports.ToList(),
  RedTheme=job.RedTheme,FindPhotos=job.FindPhotos,PublishTopics=job.WritingTopics()});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
- Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
+ Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   点击「导出全部」选择位置并保存 ZIP。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
  ComboBox TopicPicker(Job job){
  var titles=job.Notes.Topics.Select((topic,index)=>string.IsNullOrWhiteSpace(topic.Title)?

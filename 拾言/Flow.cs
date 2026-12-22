@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -138,8 +139,30 @@ static class Flow{
    return Visuals.Tables(job.Notes.TopicTable(topic,job.MeetingPoints));
   return Visuals.Map(topic.Title,job.Notes.TopicRows(topic,job.MeetingPoints,false));
  }
+ internal static string ExportTitle(Job job){
+  string title=Regex.Replace(Local.Cut(job.Title,60),@"[\\/:*?""<>|\x00-\x1F]","_").Trim().TrimEnd('.',' ');
+  return title==""?"对话整理":title;
+ }
  public static string Export(Job j){
- string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Regex.Replace(Local.Cut(j.Title,26),@"[\\/:*?""<>|\x00-\x1F]","_").TrimEnd('.',' '));
+  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Local.Cut(ExportTitle(j),26).TrimEnd('.',' '));
+  WriteExport(j,dir);
+  return dir;
+ }
+ internal static void ExportArchive(Job job,string destination,bool overwrite){
+  string id=Guid.NewGuid().ToString("N");
+  string staging=Path.Combine(Path.GetTempPath(),"Shiyan-"+id);
+  string archive=Path.Combine(Path.GetDirectoryName(destination),".shiyan-"+id+".tmp");
+  try{
+   WriteExport(job,staging);
+   ZipFile.CreateFromDirectory(staging,archive,CompressionLevel.Optimal,false,Encoding.UTF8);
+   if(overwrite&&File.Exists(destination))File.Replace(archive,destination,null);
+   else File.Move(archive,destination);
+  }finally{
+   try{if(File.Exists(archive))File.Delete(archive);}catch(IOException){}catch(UnauthorizedAccessException){}
+   try{if(Directory.Exists(staging))Directory.Delete(staging,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+  }
+ }
+ static void WriteExport(Job j,string dir){
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
  if(j.Post!=null){
@@ -164,7 +187,7 @@ static class Flow{
     File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i],j.RedTheme));
   }else write("知乎长文.md","# "+post.Title+"\n\n"+post.Body);
   if(j.Search)write("热点来源.md",(j.News+"\n"+j.HotspotsDocument()).Trim());
-  return dir;
+  return;
  }
  string summary=Job.ClearPointReferences(j.Summary);
  if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
@@ -180,7 +203,6 @@ static class Flow{
  write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
  if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
- return dir;
  }
 }
 }
