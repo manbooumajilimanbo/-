@@ -3,7 +3,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using System.Threading;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -142,13 +144,14 @@ partial class Studio{
  B("Options").Content=med+"   ▾";Steps(-2);Notify(med+(med=="对话纪要"?"":"  ·  约 "+n+" 字")+(draft.Search?"  ·  热点追踪开启":"")+"   |   开始后将材料发至 DeepSeek。");d.Close();};ShowTool("options",d);
  }
  string selected;
- PublishedPost selectedWeChat;
+ Job selectedWeChat;
  void View(Job job,bool demo){
  if(current!=job)Box("Revision").Clear();
  current=job;example=demo;Base(false);
  Show("RevisePanel",false);
  var tabs=F<WrapPanel>("Tabs");tabs.Children.Clear();
- T("Heading").Text=(demo?"示例   /   ":"")+(job.Title==""?"未完成的整理":job.Title);
+ string title=job.Title==""?"未完成的整理":job.Title;
+ T("Heading").Text=(demo?"示例   /   ":"")+(job.EditedMarkdown==null?title:Markdown.Title(job.EditedMarkdown,title));
  var pages=new Dictionary<string,string>();
  if(job.Post!=null){
   var post=job.Post;
@@ -175,9 +178,11 @@ partial class Studio{
  }
  if(job.Post!=null&&PublicationMode(job)){
   Act(tabs,"准备发布").Click+=async(s,e)=>await PreparePublication(job,(Button)s);
-  if(!demo&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
+  if(!demo&&job.EditedMarkdown==null&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
    Act(tabs,"补齐配图").Click+=async(s,e)=>await RevisePublication(true);
  }
+ if(job.Done&&(job.Post!=null||!string.IsNullOrWhiteSpace(job.Summary)))
+  Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
  if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
  Act(tabs,"热点追踪").Click+=(s,e)=>HotspotDialog(job,demo);
@@ -419,6 +424,152 @@ partial class Studio{
  ShowTool(key,dialog);
  }
 
+ void EditMarkdown(Job job,bool demo){
+  var images=new Dictionary<string,BitmapImage>(StringComparer.OrdinalIgnoreCase);
+  string saved=Markdown.InitialText(job,(name,bytes)=>images[name]=ReadPicture(bytes));
+  var window=new Window{Title="拾言 · Markdown 编辑",Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+   Width=Math.Min(1100,SystemParameters.WorkArea.Width),Height=Math.Min(760,SystemParameters.WorkArea.Height),
+   MinWidth=640,MinHeight=420,Background=Paint("#F7F9F5"),FontFamily=w.FontFamily,Resources=w.Resources};
+  var grid=new Grid{Margin=new Thickness(20)};
+  window.Content=grid;
+  grid.RowDefinitions.Add(new RowDefinition());
+  grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+  grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=220});
+  grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(12)});
+  grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star),MinWidth=220});
+  var source=new TextBox{Text=saved,AcceptsReturn=true,AcceptsTab=true,TextWrapping=TextWrapping.Wrap,
+   FontFamily=new FontFamily("Consolas, Microsoft YaHei UI"),FontSize=14,Padding=new Thickness(13,8,13,8),
+   VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.White,BorderThickness=new Thickness(0)};
+  System.Windows.Automation.AutomationProperties.SetName(source,"Markdown 源文");
+  var preview=new RichTextBox{IsReadOnly=true,IsDocumentEnabled=true,BorderThickness=new Thickness(0),
+   VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.White};
+  System.Windows.Automation.AutomationProperties.SetName(preview,"实时预览");
+  AddMarkdownPane(grid,0,"Markdown 源文",source);
+  AddMarkdownPane(grid,2,"实时预览",preview);
+  var splitter=new GridSplitter{Width=12,HorizontalAlignment=HorizontalAlignment.Stretch,
+   Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext};
+  Grid.SetColumn(splitter,1);grid.Children.Add(splitter);
+  var footer=new DockPanel{Margin=new Thickness(0,12,0,0)};
+  Grid.SetRow(footer,1);Grid.SetColumnSpan(footer,3);grid.Children.Add(footer);
+  var buttons=new StackPanel{Orientation=Orientation.Horizontal};
+  DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
+  var close=Act(buttons,"关闭");
+  var save=Act(buttons,demo?"应用到示例":"保存修改",true);
+  var status=new TextBlock{Text="编辑现有的图片引用可以移动配图。",Foreground=Paint("#426359"),
+   VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
+  footer.Children.Add(status);
+  Action render=()=>{
+   double offset=preview.VerticalOffset;
+   preview.Document=MarkdownPreview(source.Text,images);
+   preview.ScrollToVerticalOffset(offset);
+  };
+  var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(180)};
+  timer.Tick+=(s,e)=>{timer.Stop();render();};
+  source.TextChanged+=(s,e)=>{
+   status.Text=source.Text==saved?"已保存":"有未保存的修改";
+   save.IsEnabled=source.Text!=saved&&!string.IsNullOrWhiteSpace(source.Text);
+   timer.Stop();timer.Start();
+  };
+  save.IsEnabled=false;
+  Action apply=()=>{
+   if(!save.IsEnabled)return;
+   string prior=job.EditedMarkdown;
+   job.EditedMarkdown=source.Text;
+   try{if(!demo)Local.SaveMeeting(job);}
+   catch(Exception error){job.EditedMarkdown=prior;status.Text="保存失败："+error.Message;return;}
+   saved=source.Text;save.IsEnabled=false;
+   status.Text=demo?"已应用到本次示例。":"已保存，导出时会使用这个版本。";
+   if(current==job)View(job,demo);
+  };
+  save.Click+=(s,e)=>apply();
+  close.Click+=(s,e)=>window.Close();
+  window.PreviewKeyDown+=(s,e)=>{
+   if(e.Key==Key.S&&Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;apply();}
+  };
+  window.Closing+=(s,e)=>{
+   if(source.Text!=saved&&MessageBox.Show(window,"关闭并舍弃尚未保存的修改？","拾言",
+    MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)e.Cancel=true;
+  };
+  window.Closed+=(s,e)=>timer.Stop();
+  render();
+  window.ShowDialog();
+ }
+
+ void AddMarkdownPane(Grid grid,int column,string label,UIElement area){
+  var pane=new DockPanel{Background=Brushes.White};
+  var heading=new TextBlock{Text=label,Padding=new Thickness(14,9,14,9),Foreground=Paint("#284D42"),
+   Background=Paint("#EDF6EF"),FontWeight=FontWeights.SemiBold};
+  DockPanel.SetDock(heading,Dock.Top);pane.Children.Add(heading);pane.Children.Add(area);
+  var border=new Border{BorderBrush=Paint("#D5E7DA"),BorderThickness=new Thickness(1),Child=pane};
+  Grid.SetColumn(border,column);grid.Children.Add(border);
+ }
+
+ FlowDocument MarkdownPreview(string markdown,Dictionary<string,BitmapImage> images){
+  var document=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(20,12,20,15),
+   Foreground=Paint("#29433C")};
+  bool code=false;
+  foreach(string source in Markdown.Lines(markdown)){
+   string line=source.Trim();
+   if(line.StartsWith("```",StringComparison.Ordinal)){code=!code;continue;}
+   if(code){
+    document.Blocks.Add(new Paragraph(new Run(source)){FontFamily=new FontFamily("Consolas, Microsoft YaHei UI"),
+     Background=Paint("#EDF6EF"),Margin=new Thickness(0),Padding=new Thickness(8,2,8,2)});
+    continue;
+   }
+   if(line=="")continue;
+   var image=Markdown.Picture.Match(line);
+   if(image.Success){
+    BitmapImage bitmap;
+    if(images.TryGetValue(image.Groups[2].Value,out bitmap)){
+     document.Blocks.Add(new BlockUIContainer(new Image{Source=bitmap,Stretch=Stretch.Uniform,
+      MaxHeight=410,HorizontalAlignment=HorizontalAlignment.Left,ToolTip=image.Groups[1].Value})
+      {Margin=new Thickness(0,5,0,12)});
+    }else document.Blocks.Add(new Paragraph(new Run("图片不可用："+image.Groups[1].Value)));
+    continue;
+   }
+   var heading=Markdown.Heading.Match(line);
+   var bullet=Markdown.Bullet.Match(source);
+   bool quote=line.StartsWith("> ",StringComparison.Ordinal);
+   var block=new Paragraph{Margin=new Thickness(0,3,0,7),LineHeight=24};
+   if(heading.Success){
+    int level=heading.Groups[1].Length;
+    block.FontSize=level==1?24:level==2?20:16;
+    block.LineHeight=block.FontSize+9;block.FontWeight=FontWeights.Bold;
+    block.Foreground=Paint("#153F35");block.Margin=new Thickness(0,12,0,5);
+    line=heading.Groups[2].Value;
+   }else if(bullet.Success){
+    block.Margin=new Thickness(13+Math.Min(5,bullet.Groups[1].Length)*8,0,0,4);
+    string marker=bullet.Groups[2].Value;
+    block.Inlines.Add(new Run(marker.Length==1?"•  ":marker+"  "));
+    line=bullet.Groups[3].Value;
+   }else if(quote){
+    block.BorderBrush=Paint("#ACCDBC");block.BorderThickness=new Thickness(3,0,0,0);
+    block.Padding=new Thickness(9,0,0,0);line=line.Substring(2);
+   }
+   int cursor=0;
+   foreach(Match item in Markdown.InlineFormat.Matches(line)){
+    block.Inlines.Add(new Run(line.Substring(cursor,item.Index-cursor)));
+    var run=new Run(Markdown.InlineText(item));
+    if(item.Groups[2].Success)run.FontWeight=FontWeights.Bold;
+    if(item.Groups[3].Success)run.FontStyle=FontStyles.Italic;
+    if(item.Groups[4].Success)run.FontFamily=new FontFamily("Consolas, Microsoft YaHei UI");
+    if(item.Groups[6].Success||item.Groups[7].Success){
+     string url=item.Groups[6].Success?item.Groups[6].Value:item.Groups[7].Value;
+     var link=new Hyperlink(run){ToolTip=url};
+     link.Click+=(s,e)=>{
+      try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+      catch(Exception error){Error(error.Message);}
+     };
+     block.Inlines.Add(link);
+    }else block.Inlines.Add(run);
+    cursor=item.Index+item.Length;
+   }
+   block.Inlines.Add(new Run(line.Substring(cursor)));
+   document.Blocks.Add(block);
+  }
+  return document;
+ }
+
  void Page(Job j,string kind,string text){
  bool pointsPage=kind=="要点";
  bool postPage=kind=="公众号成稿"||kind=="小红书发布稿"||kind=="发布配图";
@@ -428,7 +579,7 @@ partial class Studio{
  selected=kind=="总结"?j.SummaryDocument():text;
  B("Copy").Content="复制";
  if(kind=="公众号成稿"){
-  selected=j.Post.Body;selectedWeChat=j.Post;B("Copy").Content="复制排版图文";
+  selected=j.Post.Body;selectedWeChat=j;B("Copy").Content="复制排版图文";
  }else if(kind=="小红书发布稿"){
   selected=j.Post.Title+"\n\n"+j.Post.Body;B("Copy").Content="复制发布文案";
  }
@@ -448,6 +599,12 @@ partial class Studio{
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
  }
  var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(16,8,16,15),Foreground=Paint("#29433C")};
+ if(j.EditedMarkdown!=null&&(kind=="总结"||kind=="公众号成稿"||kind=="小红书发布稿"||kind=="知乎长文")){
+  var assets=new Dictionary<string,BitmapImage>(StringComparer.OrdinalIgnoreCase);
+  selected=Markdown.InitialText(j,(name,bytes)=>assets[name]=ReadPicture(bytes));
+  r.IsDocumentEnabled=true;
+  r.Document=MarkdownPreview(selected,assets);r.ScrollToHome();return;
+ }
  if(pointsPage){
  AddPointsPage(doc,j);
  r.Document=doc;r.ScrollToHome();return;

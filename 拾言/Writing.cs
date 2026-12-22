@@ -127,7 +127,7 @@ namespace Shiyan
             string previous="";
             if(editing){
                 var post=job.Post;
-                previous="\n【上一版成稿，仅供改稿】\n"+redact(post.Title+"\n"+post.Body)+
+                previous="\n【上一版成稿，仅供改稿】\n"+redact(job.EditedMarkdown==null?post.Title+"\n"+post.Body:Markdown.PlainText(job.EditedMarkdown))+
                     (job.Medium=="小红书图文"?"\n"+redact(Local.Json().Serialize(post.Cards)):"");
                 requirements+="\n【本次修改要求，以此为准】\n"+redact(revision.Trim())+
                     "\n请以原对话为事实依据，在上一版基础上修改，保留用户未要求改动的内容。返回完整新版。";
@@ -248,7 +248,10 @@ namespace Shiyan
                 var photo=post.Photos[index];
                 string alt=photo.Heading.Replace("[","").Replace("]","");
                 output.AppendLine().Append("![").Append(alt).Append("](").Append(photo.FileName(index)).AppendLine(")");
-                output.AppendLine(photo.Credit);
+                output.Append(photo.Credit);
+                if(photo.Source!="")output.Append(" · [出处](").Append(photo.Source)
+                    .Append(") · [许可](").Append(photo.LicenseUrl).Append(")");
+                output.AppendLine();
             }
             return output.ToString();
         }
@@ -256,6 +259,12 @@ namespace Shiyan
         internal static string WeChatClipboard(PublishedPost post)
         {
             return HtmlClipboard(ArticleHtml(post.Body,post.Photos,true));
+        }
+
+        internal static string WeChatClipboard(Job job)
+        {
+            return job.EditedMarkdown==null?WeChatClipboard(job.Post):
+                HtmlClipboard(Markdown.Html(Markdown.WithoutTitle(job.EditedMarkdown),Markdown.WeChatImages(job.Post)));
         }
 
         internal static string HtmlClipboard(string fragment)

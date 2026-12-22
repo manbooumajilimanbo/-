@@ -126,8 +126,8 @@ partial class Studio{
   try{
    var post=job.Post;
    string dir=await Task.Run(()=>Flow.Export(job));
-   CopyText(wechat?post.Body:post.Title+"\n\n"+post.Body,
-    wechat?Writing.WeChatClipboard(post):null);
+   CopyText(job.EditedMarkdown==null?(wechat?post.Body:post.Title+"\n\n"+post.Body):Markdown.PlainText(job.EditedMarkdown),
+    wechat?Writing.WeChatClipboard(job):null);
    Process.Start(new ProcessStartInfo(wechat?"https://mp.weixin.qq.com/":"https://creator.xiaohongshu.com/"){UseShellExecute=true});
    OpenFolder(dir);
    Notify(wechat?"已复制排版图文。粘贴后请预览，若图片未带入，可按排版文件的位置从素材目录上传。":
@@ -162,11 +162,13 @@ partial class Studio{
     var previous=job.Post;
     var previousTitle=job.Title;
     var previousArticle=job.Article;
+    var previousMarkdown=job.EditedMarkdown;
     try{
      job.Post=post;job.Title=post.Title;job.Article="# "+post.Title+"\n\n"+post.Body;
+     job.EditedMarkdown=null;
      Local.SaveMeeting(job);
     }catch{
-     job.Post=previous;job.Title=previousTitle;job.Article=previousArticle;
+     job.Post=previous;job.Title=previousTitle;job.Article=previousArticle;job.EditedMarkdown=previousMarkdown;
      throw;
     }
    }

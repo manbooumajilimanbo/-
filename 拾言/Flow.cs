@@ -140,7 +140,8 @@ static class Flow{
   return Visuals.Map(topic.Title,job.Notes.TopicRows(topic,job.MeetingPoints,false));
  }
  internal static string ExportTitle(Job job){
-  string title=Regex.Replace(Local.Cut(job.Title,60),@"[\\/:*?""<>|\x00-\x1F]","_").Trim().TrimEnd('.',' ');
+  string name=job.EditedMarkdown==null?job.Title:Markdown.Title(job.EditedMarkdown,job.Title);
+  string title=Regex.Replace(Local.Cut(name,60),@"[\\/:*?""<>|\x00-\x1F]","_").Trim().TrimEnd('.',' ');
   return title==""?"对话整理":title;
  }
  public static string Export(Job j){
@@ -162,16 +163,33 @@ static class Flow{
    try{if(Directory.Exists(staging))Directory.Delete(staging,true);}catch(IOException){}catch(UnauthorizedAccessException){}
   }
  }
+ internal static string SummaryExportBody(Job j,Action<string,byte[]> accept){
+ string summary=Job.ClearPointReferences(j.Summary);
+ if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
+  var links=new List<string>();
+  int index=j.Notes.Topics.IndexOf(topic)+1,page=0;
+  foreach(var image in TopicPictures(j,topic)){
+   string name="topic-"+index.ToString("00")+"-"+(++page).ToString("00")+".png";
+   accept(name,image);
+   links.Add("![议题梳理]("+name+")");
+  }
+  return string.Join("\n",links);
+ });
+ return summary;
+ }
  static void WriteExport(Job j,string dir){
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
  if(j.Post!=null){
   var post=j.Post;
   if(j.Medium=="微信公众号"){
-   write("公众号标题.txt",post.Title);write("公众号摘要.txt",post.Digest);write("公众号正文.md",Writing.ArticleMarkdown(post));
+   string title=j.EditedMarkdown==null?post.Title:Markdown.Title(j.EditedMarkdown,post.Title);
+   write("公众号标题.txt",title);write("公众号摘要.txt",post.Digest);
+   write("公众号正文.md",j.EditedMarkdown??Writing.ArticleMarkdown(post));
    write("公众号排版.html","<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"+
-    "<title>"+System.Net.WebUtility.HtmlEncode(post.Title)+"</title><h1>"+System.Net.WebUtility.HtmlEncode(post.Title)+"</h1>"+
-    Writing.ArticleHtml(post.Body,post.Photos,true));
+    "<title>"+System.Net.WebUtility.HtmlEncode(title)+"</title>"+
+    (j.EditedMarkdown==null?"<h1>"+System.Net.WebUtility.HtmlEncode(title)+"</h1>"+Writing.ArticleHtml(post.Body,post.Photos,true):
+     Markdown.Html(j.EditedMarkdown,Markdown.WeChatImages(post))));
    var credits=new List<string>();
    for(int i=0;i<post.Photos.Count;i++){
     var photo=post.Photos[i];
@@ -182,25 +200,17 @@ static class Flow{
    write("公众号配图来源.txt",string.Join("\n\n",credits));
    File.WriteAllBytes(Path.Combine(dir,"公众号封面.png"),Visuals.PublicationCover(post));
   }else if(j.Medium=="小红书图文"){
-   write("小红书发布文案.txt",post.Title+"\n\n"+post.Body);
+   write("小红书发布文案.txt",j.EditedMarkdown==null?post.Title+"\n\n"+post.Body:Markdown.PlainText(j.EditedMarkdown));
    for(int i=0;i<post.Cards.Count;i++)
     File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i],j.RedTheme));
-  }else write("知乎长文.md","# "+post.Title+"\n\n"+post.Body);
+  }else write("知乎长文.md",j.EditedMarkdown??"# "+post.Title+"\n\n"+post.Body);
   if(j.Search)write("热点来源.md",(j.News+"\n"+j.HotspotsDocument()).Trim());
   return;
  }
- string summary=Job.ClearPointReferences(j.Summary);
- if(j.Notes!=null)summary=j.Notes.Render(j.MeetingPoints,false,topic=>{
-  var links=new List<string>();
-  int index=j.Notes.Topics.IndexOf(topic)+1,page=0;
-  foreach(var image in TopicPictures(j,topic)){
-   string name="topic-"+index.ToString("00")+"-"+(++page).ToString("00")+".png";
-   File.WriteAllBytes(Path.Combine(dir,name),image);
-   links.Add("![议题梳理]("+name+")");
-  }
-  return string.Join("\n",links);
- });
- write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",j.SummaryDocument(summary));write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
+ string summary=SummaryExportBody(j,(name,image)=>File.WriteAllBytes(Path.Combine(dir,name),image));
+ string summaryFile=j.EditedMarkdown??j.SummaryDocument(summary);
+ if(j.EditedMarkdown!=null)summary=Markdown.WithoutTitle(j.EditedMarkdown);
+ write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",summaryFile);write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
  if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
  int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
  }

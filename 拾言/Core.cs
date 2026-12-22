@@ -21,6 +21,7 @@ public class Job {
  public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
  public MeetingNotes Notes;
  public PublishedPost Post;
+ public string EditedMarkdown;
  public string RedTheme="暖杏杂志";
  public List<string> PublishTopics=new List<string>();
  public bool FindPhotos=true;
