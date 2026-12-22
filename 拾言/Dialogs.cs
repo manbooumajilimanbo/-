@@ -126,7 +126,7 @@ partial class Studio{
   themeLabel.Visibility=theme.Visibility=Vis(red);
   photos.Visibility=Vis(med=="微信公众号");
   title.Text=red?"笔记正文目标字数  ·  500 至 900":"正文目标字数  ·  1,000 至 12,000";
-  description.Text=med=="微信公众号"?"生成公众号标题、摘要、排版正文与封面，可按要点配图。":
+  description.Text=med=="微信公众号"?"生成公众号标题、摘要、排版正文与封面。成稿旁可打开 Markdown 编辑。":
    red?"生成小红书发布文案与一套竖版组图。可从纪要点“带回编辑”加载选题。":
    med=="深度长文"?"生成知乎式专题长文，含结论、论证、案例和适用边界。":
    "生成分层纪要、议题图表、要点、结构图及图文卡。";
@@ -169,19 +169,22 @@ partial class Studio{
  }
  pages.Add("原文",job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
+ bool wechatMarkdown=job.Done&&job.Post!=null&&job.Medium=="微信公众号";
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
  var pair=entry;var btn=Act(tabs,pair.Key);btn.Padding=new Thickness(10,7,10,7);
  btn.Click+=(s,e)=>{foreach(Button other in tabs.Children){other.Background=Brushes.Transparent;other.Foreground=Paint("#395E53");}
  btn.Background=Paint("#D9EFE4");btn.Foreground=Paint("#065C41");Page(job,pair.Key,pair.Value);};
  if(first==null)first=btn;
+ if(wechatMarkdown&&pair.Key=="公众号成稿")
+  Act(tabs,"Markdown").Click+=(s,e)=>EditMarkdown(job,demo);
  }
  if(job.Post!=null&&PublicationMode(job)){
   Act(tabs,"准备发布").Click+=async(s,e)=>await PreparePublication(job,(Button)s);
   if(!demo&&job.EditedMarkdown==null&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
    Act(tabs,"补齐配图").Click+=async(s,e)=>await RevisePublication(true);
  }
- if(job.Done&&(job.Post!=null||!string.IsNullOrWhiteSpace(job.Summary)))
+ if(!wechatMarkdown&&job.Done&&(job.Post!=null||!string.IsNullOrWhiteSpace(job.Summary)))
   Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
  if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
@@ -229,9 +232,17 @@ partial class Studio{
  var question=Edit(questionPane,"",68);
  question.MaxLength=Hotspots.QuestionLimit;
  System.Windows.Automation.AutomationProperties.SetName(question,"想查询的热点问题");
- var ask=Act(Actions(questionPane),"提问并查询",true);
+ var ask=Act(Actions(questionPane),"发送",true);
  var status=Caption(pane,"");
- var result=new StackPanel();pane.Children.Add(result);
+ var result=new StackPanel();
+ var conversation=new ScrollViewer{Content=result,MaxHeight=430,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+  HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
+ pane.Children.Add(conversation);
+ Action<FrameworkElement> scrollTo=element=>{
+  dialog.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+   if(result.Children.Contains(element))conversation.ScrollToVerticalOffset(element.TranslatePoint(new Point(0,0),result).Y);
+  }));
+ };
  var bar=Actions(pane);
  var trends=Act(bar,"搜索热度");trends.ToolTip="在 Google Trends 查看这个主题的搜索热度";
  var copy=Act(bar,"复制");
@@ -249,44 +260,22 @@ partial class Studio{
  Action show=()=>{
   var topic=job.HotspotTopics.Count==0?null:topics.SelectedItem as string;
   bool custom=modes.SelectedIndex==1;
-  shown=custom?job.HotspotReports.LastOrDefault(report=>report.CustomQuestion):
-   job.HotspotReports.LastOrDefault(report=>!report.CustomQuestion&&report.Kind!=""&&report.Topic==topic);
+  var turns=custom?job.HotspotReports.Where(report=>report.CustomQuestion).ToList():
+   job.HotspotReports.Where(report=>!report.CustomQuestion&&report.Kind!=""&&report.Topic==topic).Reverse().Take(1).ToList();
+  shown=turns.LastOrDefault();
   result.Children.Clear();
   copy.IsEnabled=trends.IsEnabled=shown!=null;
   updateInput();
   status.Text=shown!=null?"上次查询 · "+shown.CheckedOn:
-   custom?"Agent 会回答输入的问题，并列出参考来源。":topic==null?"可以提取纪要主题，也可以直接自由提问。":"选好主题后点击「提问并查询」。";
+   custom?"可以接着上一个问题追问。":topic==null?"可以提取纪要主题，也可以直接自由提问。":"选好主题后点击「提问并查询」。";
   if(shown==null)return;
-  if(custom)result.Children.Add(new TextBlock{Text=shown.Topic,FontWeight=FontWeights.Bold,FontSize=17,
-   TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,0,0,8)});
-  var card=new StackPanel();
-  Action<string> heading=label=>card.Children.Add(new TextBlock{Text=label,FontSize=16,FontWeight=FontWeights.SemiBold,
-    Foreground=Paint("#163F36"),TextWrapping=TextWrapping.Wrap});
-  if(shown.Explanation!=""){
-   heading("Agent 回答");
-   Caption(card,shown.Explanation);
+  FrameworkElement lastQuestion=null;
+  foreach(var turn in turns){
+   lastQuestion=HotspotQuestionBubble(turn.Topic,turn.CustomQuestion);
+   result.Children.Add(lastQuestion);
+   result.Children.Add(HotspotReply(turn,open));
   }
-  foreach(var answer in shown.DisplayAnswers()){
-   heading(answer.Need);
-   Caption(card,answer.Text);
-  }
-  var sources=shown.DisplaySources().ToList();
-  if(sources.Count>0){
-   heading("参考来源");
-   foreach(var source in sources){
-    var item=source;
-    var link=new TextBlock{Text=item.Title+(item.Date==""?"":"  ·  "+item.Date),TextWrapping=TextWrapping.Wrap,
-     TextDecorations=TextDecorations.Underline};
-    var button=new Button{Content=link,Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
-     HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
-    button.Click+=(s,e)=>open(item.Url);
-    card.Children.Add(button);
-   }
-  }
-  if(shown.SourceNote!="")Caption(card,shown.SourceNote);
-  result.Children.Add(new Border{Child=card,Background=Brushes.White,BorderBrush=Paint("#CFE3DA"),
-   BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(7),Padding=new Thickness(14,10,14,9),
-   Margin=new Thickness(0,0,0,8)});
+  scrollTo(lastQuestion);
  };
  Action bindTopics=()=>{
   bool ready=job.HotspotTopics.Count>0;
@@ -329,13 +318,19 @@ partial class Studio{
  });
  discover.Click+=async(s,e)=>await discoverTopics();
  Func<HotspotTopic,System.Threading.Tasks.Task> lookup=topic=>operate(async(api,ct)=>{
-   var report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct,job);
+   var pending=HotspotQuestionBubble(topic.Title,topic.CustomQuestion);
+   result.Children.Add(pending);
+   scrollTo(pending);
+   HotspotReport report;
+   try{report=await Hotspots.Run(topic,api,DateTime.Today,message=>status.Text=message,ct,job);}
+   finally{result.Children.Remove(pending);}
    ct.ThrowIfCancellationRequested();
-   var reports=job.HotspotReports.Where(item=>item.Kind==""||item.CustomQuestion!=topic.CustomQuestion||
+   var reports=job.HotspotReports.Where(item=>topic.CustomQuestion||item.Kind==""||item.CustomQuestion||
     !string.Equals(item.Topic,topic.Title,StringComparison.OrdinalIgnoreCase)).Concat(new[]{report}).ToList();
    if(!demo)Local.SaveHotspots(job,null,reports);
    job.HotspotReports=reports;
    if(current!=null&&current.Id==job.Id)current.HotspotReports=reports;
+   if(topic.CustomQuestion)question.Clear();
    show();
    status.Text=demo?"示例查询已完成。":"查询完成，已保存到对应会议记录。";
  });
@@ -343,9 +338,14 @@ partial class Studio{
   if(job.HotspotTopics.Count==0||topics.SelectedIndex<0)return;
   await lookup(job.HotspotTopics[topics.SelectedIndex]);
  };
- ask.Click+=async(s,e)=>{
+ Func<System.Threading.Tasks.Task> send=async()=>{
   var topic=Hotspots.FromQuestion(question.Text);
-  if(topic!=null)await lookup(topic);
+  if(topic!=null&&active==null)await lookup(topic);
+ };
+ ask.Click+=async(s,e)=>await send();
+ question.PreviewKeyDown+=async(s,e)=>{
+  if(e.Key!=Key.Enter||Keyboard.Modifiers!=ModifierKeys.Control)return;
+  e.Handled=true;await send();
  };
  close.Click+=(s,e)=>{if(active==null)dialog.Close();else active.Cancel();};
  dialog.Closed+=(s,e)=>{if(active!=null)active.Cancel();};
@@ -357,6 +357,50 @@ partial class Studio{
  };
  dialog.ContentRendered+=onRendered;
  ShowTool(key,dialog);
+ }
+
+ Border HotspotQuestionBubble(string text,bool custom){
+  var question=new TextBlock{Text=(custom?"你":"纪要主题")+"\n"+text,FontSize=15,
+   FontWeight=FontWeights.SemiBold,Foreground=Paint("#163F36"),TextWrapping=TextWrapping.Wrap};
+  return new Border{Child=question,HorizontalAlignment=HorizontalAlignment.Right,MinWidth=145,MaxWidth=500,
+   Margin=new Thickness(35,6,0,7),Padding=new Thickness(13,9,13,9),CornerRadius=new CornerRadius(10),
+   Background=Paint("#D9EFE4")};
+ }
+
+ Border HotspotReply(HotspotReport report,Action<string> open){
+  var card=new StackPanel();
+  Action<string> heading=label=>card.Children.Add(new TextBlock{Text=label,FontSize=15,FontWeight=FontWeights.SemiBold,
+   Foreground=Paint("#163F36"),TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,0)});
+  Action<IEnumerable<HotspotSource>> showSources=sources=>{
+   foreach(var item in sources){
+    var link=new TextBlock{Text=item.Title+(item.Date==""?"":"  ·  "+item.Date),TextWrapping=TextWrapping.Wrap,
+     TextDecorations=TextDecorations.Underline};
+    var button=new Button{Content=link,Foreground=Paint("#0A6A53"),HorizontalAlignment=HorizontalAlignment.Stretch,
+     HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,0,0,4),ToolTip=item.Url};
+    string url=item.Url;
+    button.Click+=(s,e)=>open(url);
+    card.Children.Add(button);
+   }
+  };
+  if(report.Explanation!=""){
+   heading("Agent");
+   var explanation=Caption(card,report.Explanation);
+   explanation.FontSize=15;explanation.LineHeight=24;
+  }
+  foreach(var detail in report.DisplayAnswers()){
+   heading(HotspotReport.FurtherQuestion(detail.Need));
+   if(detail.Text!="")Caption(card,detail.Text);
+   showSources(detail.Sources);
+  }
+  var remaining=report.ExplanationSources().ToList();
+  if(remaining.Count>0){
+   heading("如果你想核对这段回答");
+   showSources(remaining);
+  }
+  if(report.SourceNote!="")Caption(card,report.SourceNote);
+  return new Border{Child=card,Background=Brushes.White,BorderBrush=Paint("#CFE3DA"),
+   BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(10),Padding=new Thickness(14,8,14,10),
+   Margin=new Thickness(0,0,22,12)};
  }
 
  void VideoDialog(Job job){
@@ -437,7 +481,7 @@ partial class Studio{
  void EditMarkdown(Job job,bool demo){
   var images=new Dictionary<string,BitmapImage>(StringComparer.OrdinalIgnoreCase);
   string saved=Markdown.InitialText(job,(name,bytes)=>images[name]=ReadPicture(bytes));
-  var window=new Window{Title="拾言 · Markdown 编辑",Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+  var window=new Window{Title=job.Medium=="微信公众号"?"拾言 · 公众号 Markdown 编辑":"拾言 · Markdown 编辑",Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,
    Width=Math.Min(1100,SystemParameters.WorkArea.Width),Height=Math.Min(760,SystemParameters.WorkArea.Height),
    MinWidth=640,MinHeight=420,Background=Paint("#F7F9F5"),FontFamily=w.FontFamily,Resources=w.Resources};
   var grid=new Grid{Margin=new Thickness(20)};
