@@ -6,9 +6,9 @@ using System.Reflection;
 using System.Windows.Forms;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-[assembly: AssemblyTitle("拾言2.1 · 安装向导")]
-[assembly: AssemblyProduct("拾言2.1")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyTitle("拾言3.0 · 安装向导")]
+[assembly: AssemblyProduct("拾言3.0")]
+[assembly: AssemblyVersion("3.0.0.0")]
 public class Installer : Form {
     readonly TextBox location=new TextBox();
     readonly CheckBox desktop=new CheckBox(),launch=new CheckBox();
@@ -23,19 +23,19 @@ public class Installer : Form {
     }
     public Installer(){
         SuspendLayout();AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);
-        Text="拾言 2.1 安装向导";FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterScreen;
+        Text="拾言 3.0 安装向导";FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterScreen;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);BackColor=Color.FromArgb(248,250,246);Font=new Font("Microsoft YaHei UI",10);
         ClientSize=new Size(555,389);
         var top=new Panel{Left=0,Top=0,Width=555,Height=104,BackColor=dark};
         Controls.Add(top);
         top.Controls.Add(Caption("拾言   /   资料与创作工作室",24,16,422,40,18,Color.White,true));
-        top.Controls.Add(Caption("Windows x64   ·   2.1     /     资料搜索、文章创作与图文卡编辑",26,62,485,30,10,Color.FromArgb(190,238,214)));
+        top.Controls.Add(Caption("Windows x64   ·   3.0     /     资料搜索、文章创作与图文卡编辑",26,62,485,30,10,Color.FromArgb(190,238,214)));
         Caption("安装到",24,123,300,27,11,dark,true);
         location.SetBounds(28,161,401,35);
-        location.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"拾言2.1");
+        location.Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"拾言3.0");
         Controls.Add(location);
         Btn("选择位置",438,155,88,false).Click+=(s,e)=>{using(var pick=new FolderBrowserDialog{Description="选择存放拾言的文件夹",ShowNewFolderButton=true}){
-            if(pick.ShowDialog(this)==DialogResult.OK)location.Text=Path.GetFileName(pick.SelectedPath)=="拾言2.1"?pick.SelectedPath:Path.Combine(pick.SelectedPath,"拾言2.1");}};
+            if(pick.ShowDialog(this)==DialogResult.OK)location.Text=Path.GetFileName(pick.SelectedPath)=="拾言3.0"?pick.SelectedPath:Path.Combine(pick.SelectedPath,"拾言3.0");}};
         Caption("请选择可写的文件夹。录音、资料库和导出结果均保存在程序旁。",24,201,507,28,9.5f,Color.FromArgb(75,100,90));
         desktop.Text="创建桌面快捷方式";launch.Text="完成后打开拾言";desktop.Checked=launch.Checked=true;
         desktop.SetBounds(28,237,228,27);launch.SetBounds(271,237,240,27);
@@ -59,23 +59,23 @@ public class Installer : Form {
         using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write))output.Write(body,0,body.Length);
     }
     static void Link(string desk,string target){
-        var dest=Path.Combine(desk,"拾言2.1.lnk");
+        var dest=Path.Combine(desk,"拾言3.0.lnk");
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         for(int i=2;File.Exists(dest);i++){
             dynamic existing=shell.CreateShortcut(dest);
             if(string.Equals((string)existing.TargetPath,target,StringComparison.OrdinalIgnoreCase)&&string.IsNullOrEmpty(existing.Arguments))return;
-            dest=Path.Combine(desk,"拾言2.1 ("+i+").lnk");
+            dest=Path.Combine(desk,"拾言3.0 ("+i+").lnk");
         }
         dynamic link=shell.CreateShortcut(dest);
-        link.TargetPath=target;link.WorkingDirectory=Path.GetDirectoryName(target);link.IconLocation=target+",0";link.Description="拾言2.1 · 资料与创作工作室";link.Save();
+        link.TargetPath=target;link.WorkingDirectory=Path.GetDirectoryName(target);link.IconLocation=target+",0";link.Description="拾言3.0 · 资料与创作工作室";link.Save();
         if(!File.Exists(dest))throw new IOException("请检查桌面是否可写。");
     }
     static string Install(string folder,string desk){
         var dest=Path.GetFullPath(folder);
         if(dest.StartsWith(@"\\")||dest==Path.GetPathRoot(dest))throw new IOException("请选择本地磁盘上的文件夹。");
         Directory.CreateDirectory(dest);
-        var exe=Path.Combine(dest,"拾言2.1.exe");
-        string[] names={"拾言2.1.exe","使用说明.txt","LICENSE","Microsoft.Web.WebView2.Core.dll",
+        var exe=Path.Combine(dest,"拾言3.0.exe");
+        string[] names={"拾言3.0.exe","使用说明.txt","LICENSE","Microsoft.Web.WebView2.Core.dll",
             "Microsoft.Web.WebView2.Wpf.dll","WebView2Loader.dll","WebView2-LICENSE.txt","WebView2-NOTICE.txt"};
         for(int i=0;i<names.Length;i++){
             string path=Path.Combine(dest,names[i]);
@@ -102,7 +102,7 @@ public class Installer : Form {
             if(folder.Length<4||folder[1]!=':'||folder[2]!='\\'||!Path.IsPathRooted(folder))throw new IOException("请先选择安装目录。");
             var target=Install(folder,desktop.Checked?Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory):null);
             MessageBox.Show(this,"安装完成。\n"+target+"\n首次使用可以先点击「查看示例」。","拾言",MessageBoxButtons.OK,MessageBoxIcon.Information);
-            if(!HasWebView()&&MessageBox.Show(this,"未检测到 WebView2 运行时。内置网页阅读需要它，其他功能可以先使用。\n要打开微软官方下载页吗？","拾言 2.1",MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes){
+            if(!HasWebView()&&MessageBox.Show(this,"未检测到 WebView2 运行时。内置网页阅读需要它，其他功能可以先使用。\n要打开微软官方下载页吗？","拾言 3.0",MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes){
                 try{Process.Start(new ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/"){UseShellExecute=true});}
                 catch{MessageBox.Show(this,"请在浏览器中搜索微软 WebView2 Runtime。");}
             }
@@ -113,11 +113,11 @@ public class Installer : Form {
     [STAThread] public static void Main(){
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         if(!Environment.Is64BitOperatingSystem){
-            MessageBox.Show("拾言 2.1 需要 64 位 Windows 10 或 11。","拾言 2.1");return;
+            MessageBox.Show("拾言 3.0 需要 64 位 Windows 10 或 11。","拾言 3.0");return;
         }
         object release=Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full","Release",0);
         if(Convert.ToInt32(release)<528040){
-            if(MessageBox.Show("请先安装 .NET Framework 4.8 或更高版本。打开微软官方下载页吗？","拾言 2.1",MessageBoxButtons.YesNo)==DialogResult.Yes)
+            if(MessageBox.Show("请先安装 .NET Framework 4.8 或更高版本。打开微软官方下载页吗？","拾言 3.0",MessageBoxButtons.YesNo)==DialogResult.Yes)
                 Process.Start(new ProcessStartInfo("https://dotnet.microsoft.com/download/dotnet-framework/net48"){UseShellExecute=true});
             return;
         }

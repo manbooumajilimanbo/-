@@ -1,14 +1,12 @@
-# 拾言 2.1
+# 拾言 3.0
 
 用文本或录音整理对话，从一个想法开始检索资料、撰写文章、制作图文卡。拾言是 Windows 桌面应用，使用 DeepSeek 接口。
 
-以下两个下载链接指向队友已发布的原版 v2.1。融合版请使用当前分支构建。
-
-**[下载安装版](https://github.com/manbooumajilimanbo/-/releases/download/v2.1/Shiyan-2.1-Setup-win-x64.exe)**　·　[下载免安装版](https://github.com/manbooumajilimanbo/-/releases/download/v2.1/Shiyan-2.1-Portable-win-x64.zip)　·　[校验值与版本说明](https://github.com/manbooumajilimanbo/-/releases/tag/v2.1)
+拾言 3.0 可从当前分支构建。历史版本见 [v2.1 发布页](https://github.com/manbooumajilimanbo/-/releases/tag/v2.1)。
 
 ## 开始使用
 
-1. 在 Windows 10 或 11 x64 上运行安装向导，选择有写入权限的文件夹。使用便携版时，请完整解压 ZIP，再双击“拾言2.1.exe”。两个版本均未做代码签名。
+1. 在 Windows 10 或 11 x64 上运行安装向导，选择有写入权限的文件夹。使用便携版时，请完整解压 ZIP，再双击“拾言3.0.exe”。两个版本均未做代码签名。
 2. 打开“查看示例”体验图文卡编辑。要使用 AI 功能，请在“设置 DeepSeek”中填写自己的 API 密钥。模型和工具的可用性、计费由 DeepSeek 账户及服务决定。
 3. 在“新建整理”中输入对话，或在“联网资料与写作”中输入选题。完成后可查看总结、要点、表格、结构图和文章，直接拖动图文卡文字或修改文案、字号和背景色。
 4. 点击“导出全部”后先选择 ZIP 的保存位置。完成提示可以打开文件夹、复制路径或定位 ZIP。只想保存当前图文卡时，点击“导出本页 PNG”。
@@ -25,7 +23,7 @@
 
 ## 源码与版本
 
-本分支 `integrate-shiyan-2.1` 融合了 v2.1 的研究与图文卡编辑，以及分层纪要、热点对话和公众号 Markdown 编辑。队友原版的发布快照为 [v2.1](https://github.com/manbooumajilimanbo/-/tree/v2.1)。可通过 [v1.0 源码](https://github.com/manbooumajilimanbo/-/tree/v1.0) 或 [1.0 发布页](https://github.com/manbooumajilimanbo/-/releases/tag/v1.0) 回溯旧版。
+拾言 3.0 基于 `integrate-shiyan-2.1` 融合分支，保留了 v2.1 的研究与图文卡编辑，以及分层纪要、热点对话和公众号 Markdown 编辑。队友原版的发布快照为 [v2.1](https://github.com/manbooumajilimanbo/-/tree/v2.1)。可通过 [v1.0 源码](https://github.com/manbooumajilimanbo/-/tree/v1.0) 或 [1.0 发布页](https://github.com/manbooumajilimanbo/-/releases/tag/v1.0) 回溯旧版。
 
 [构建与测试](拾言/README.md)　·　[使用说明](拾言/使用说明.txt)　·　[更新记录](拾言/CHANGELOG.md)　·　[MIT 许可证](拾言/LICENSE)
 

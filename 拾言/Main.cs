@@ -19,9 +19,9 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Windows.Controls.Primitives;
-[assembly:AssemblyTitle("拾言2.1 · 资料与创作工作室")]
-[assembly:AssemblyProduct("拾言2.1")]
-[assembly:AssemblyVersion("2.1.0.0")]
+[assembly:AssemblyTitle("拾言3.0 · 资料与创作工作室")]
+[assembly:AssemblyProduct("拾言3.0")]
+[assembly:AssemblyVersion("3.0.0.0")]
 namespace Shiyan {
 partial class Studio{
  Window w;
@@ -59,7 +59,7 @@ partial class Studio{
  public Studio(){
 
  using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Home.xaml"))w=(Window)XamlReader.Load(s);
-  w.Title="拾言2.1  ·  资料与创作工作室";
+  w.Title="拾言3.0  ·  资料与创作工作室";
  w.Width=Math.Min(SystemParameters.WorkArea.Width,1180);w.Height=Math.Min(SystemParameters.WorkArea.Height,820);
  w.SizeChanged+=(s,e)=>{T("Hero").FontSize=w.ActualWidth<1040?23:30;Box("Input").Height=w.ActualHeight<740?64:87;};
  if(File.Exists(Local.KeyFile))try{prefs=Local.Read<Prefs>(Local.KeyFile);}catch{Notify("本机无法解密其他 Windows 帐户的设置。请在此电脑重新配置。");}

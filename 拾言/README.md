@@ -1,4 +1,4 @@
-# 构建拾言 2.1
+# 构建拾言 3.0
 
 在 Windows x64 上安装 .NET Framework 4.8 或更高版本和 64 位 PowerShell 7。使用系统 .NET Framework 的 C# 编译器和 WPF 程序集。无需提供 API 密钥。
 
@@ -14,8 +14,8 @@ pwsh -NoProfile -File .\拾言\build.ps1 -Check
 
 生成的三个分发文件位于 `拾言/dist` 目录。
 
-- `Shiyan-2.1-Setup-win-x64.exe` 为当前用户安装，可创建桌面快捷方式。
-- `Shiyan-2.1-Portable-win-x64.zip` 包含应用、三个 WebView2 组件、使用说明和许可证文件。
+- `Shiyan-3.0-Setup-win-x64.exe` 为当前用户安装，可创建桌面快捷方式。
+- `Shiyan-3.0-Portable-win-x64.zip` 包含应用、三个 WebView2 组件、使用说明和许可证文件。
 - `SHA256SUMS.txt` 记录两个包的 SHA-256。可用 PowerShell 的 `Get-FileHash` 比对。
 
 测试产生的截图、示例记录、浏览器目录和本机设置不应提交或分发。正式版本只分发构建脚本列出的文件。构建过程未对程序做代码签名。

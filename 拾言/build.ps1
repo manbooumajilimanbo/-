@@ -47,15 +47,15 @@ $files = @('Audio.cs','Main.cs','Dialogs.cs','Core.cs','Flow.cs','Visuals.cs','W
            'MeetingNotes.cs','Hotspots.cs','Video.cs','Markdown.cs','ArticlePhotos.cs',
            'Research.cs','Canvas.cs','CardEditor.cs','ExportUI.cs','Web.cs','Workspace.cs')
 $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/resource:Home.xaml,Home.xaml','/win32icon:brand.ico')
-$setupName = 'Shiyan-2.1-Setup-win-x64.exe'
-$zipName = 'Shiyan-2.1-Portable-win-x64.zip'
+$setupName = 'Shiyan-3.0-Setup-win-x64.exe'
+$zipName = 'Shiyan-3.0-Portable-win-x64.zip'
 $setup = Join-Path $work $setupName
 $zip = Join-Path $work $zipName
-$names = @('拾言2.1.exe','使用说明.txt','LICENSE') + @($deps.Keys)
+$names = @('拾言3.0.exe','使用说明.txt','LICENSE') + @($deps.Keys)
 Push-Location -LiteralPath $PSScriptRoot
 try {
     Copy-Item -LiteralPath '使用说明.txt','LICENSE' -Destination $stage
-    & $csc @options /target:winexe "/out:$stage\拾言2.1.exe" @refs @files
+    & $csc @options /target:winexe "/out:$stage\拾言3.0.exe" @refs @files
     if ($LASTEXITCODE) { throw '主程序编译失败' }
     $resources = for ($i=0; $i -lt $names.Count; $i++) {
         "/resource:$stage\$($names[$i]),file$i"
@@ -84,8 +84,8 @@ try {
             if ($LASTEXITCODE) { throw '应用测试失败' }
             & "$test\VerifySetup.exe" $setup $install $test
             if ($LASTEXITCODE) { throw '安装测试失败' }
-            $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$test\拾言2.1.lnk")
-            if ($link.TargetPath -ne "$install\拾言2.1.exe") { throw '快捷方式路径有误' }
+            $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$test\拾言3.0.lnk")
+            if ($link.TargetPath -ne "$install\拾言3.0.exe") { throw '快捷方式路径有误' }
             [IO.Compression.ZipFile]::ExtractToDirectory($zip,"$test\portable")
             foreach ($folder in @($install,"$test\portable")) {
                 if (@(Get-ChildItem -LiteralPath $folder -Force).Count -ne $names.Count) { throw '文件数量有误' }
