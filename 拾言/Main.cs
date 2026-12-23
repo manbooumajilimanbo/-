@@ -19,9 +19,9 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Diagnostics;
 using System.Windows.Controls.Primitives;
-[assembly:AssemblyTitle("拾言 · 对话工作室")]
-[assembly:AssemblyProduct("拾言")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyTitle("拾言2.1 · 资料与创作工作室")]
+[assembly:AssemblyProduct("拾言2.1")]
+[assembly:AssemblyVersion("2.1.0.0")]
 namespace Shiyan {
 partial class Studio{
  Window w;
@@ -36,6 +36,7 @@ partial class Studio{
  void Error(string msg){MessageBox.Show(w,msg,"拾言",MessageBoxButton.OK,MessageBoxImage.Information);}
  bool Yes(string msg){return MessageBox.Show(w,msg,"拾言",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;}
  Prefs prefs=new Prefs();Job draft=new Job(),current;
+ Button designAction,publishAction;
  bool example; CancellationTokenSource running; Mic mic; string recording;DispatcherTimer timer;DateTime start;
  [STAThread]static int Main(string[] args){
  bool test=args.Contains("--check");
@@ -58,12 +59,18 @@ partial class Studio{
  public Studio(){
 
  using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Home.xaml"))w=(Window)XamlReader.Load(s);
+  w.Title="拾言2.1  ·  资料与创作工作室";
  w.Width=Math.Min(SystemParameters.WorkArea.Width,1180);w.Height=Math.Min(SystemParameters.WorkArea.Height,820);
  w.SizeChanged+=(s,e)=>{T("Hero").FontSize=w.ActualWidth<1040?23:30;Box("Input").Height=w.ActualHeight<740?64:87;};
  if(File.Exists(Local.KeyFile))try{prefs=Local.Read<Prefs>(Local.KeyFile);}catch{Notify("本机无法解密其他 Windows 帐户的设置。请在此电脑重新配置。");}
  UpdateKey();History();Steps(-2);
- B("Back").Click+=(s,e)=>{current=null;example=false;Base(true);Steps(-2);T("Heading").Text="对话工作室";Notify("点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。");};
- B("Folder").Click+=(s,e)=>OpenFolder(Local.At("导出"));
+ B("Research").Click+=(s,e)=>ResearchDialog(0);
+ B("ReadPlatform").Click+=async(s,e)=>await ReadPlatform();
+ designAction=B("Design");publishAction=B("Publish");
+ designAction.Click+=(s,e)=>{if(current!=null)ChoosePage("图文卡");};
+ publishAction.Click+=(s,e)=>{if(current!=null)PublishAssist(current);};
+ B("Back").Click+=(s,e)=>{if(!LeaveCards())return;current=null;example=false;Base(true);Steps(-2);T("Heading").Text="对话工作室";Notify("点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。");};
+ BindExports();
  B("Settings").Click+=(s,e)=>Config();B("Connect").Click+=(s,e)=>Config();
  B("OpenDemo").Click+=DemoClick;B("Example").Click+=DemoClick;
  B("New").Click+=(s,e)=>{if((Box("Input").Text.Length+Box("Req").Text.Length+draft.Paths.Count>0)&&!Yes("清空当前输入并新建整理？"))return; Reset(new Job());};
@@ -74,19 +81,17 @@ partial class Studio{
  B("Record").Click+=(s,e)=>Record();
  B("Cancel").Click+=(s,e)=>{if(running!=null)running.Cancel();};
  B("Start").Click+=async(s,e)=>await Go();
- B("Export").Click+=async(s,e)=>{var item=current;try{B("Export").IsEnabled=false;Notify("正在排版并导出文件…");string path=await Task.Run(()=>Flow.Export(item));Notify("已导出到 "+path);OpenFolder(path);}catch(Exception x){Error(x.Message);}finally{B("Export").IsEnabled=true;}};
  B("Copy").Click+=(s,e)=>{if(!string.IsNullOrEmpty(selected)){Clipboard.SetText(selected);Notify("已复制当前页文字。");}};
- B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){File.Delete(Local.Place(current));Reset(new Job());History();}};
+ B("Remove").Click+=(s,e)=>{if(current!=null&&!example&&Yes("删除这条本地整理记录？已经导出的文件和录音会保留。")){if(!LeaveCards())return;File.Delete(Local.Place(current));Reset(new Job());History();}};
  Box("Input").TextChanged+=(s,e)=>{int length=Box("Input").Text.Length;T("Count").Text=length>0?length.ToString("N0")+" 字":"";Show("Hint",length==0);};
  Box("Req").TextChanged+=(s,e)=>Show("Hint2",Box("Req").Text.Length==0);
  w.AllowDrop=true;
  w.PreviewDragOver+=(s,e)=>{if(e.Data.GetDataPresent(DataFormats.FileDrop)){e.Effects=current==null&&running==null?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;}};
  w.PreviewDrop+=(s,e)=>{if(current==null&&running==null&&e.Data.GetDataPresent(DataFormats.FileDrop)){AddFiles((string[])e.Data.GetData(DataFormats.FileDrop));e.Handled=true;}};
  w.PreviewKeyDown+=async(s,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control&&e.Key==Key.Enter&&current==null&&running==null){e.Handled=true;await Go();}};
- w.Closing+=(s,e)=>{if(running!=null){e.Cancel=true;running.Cancel();Notify("正在停止，保存进度后可关闭窗口。");}if(mic!=null)Record();};
+ w.Closing+=(s,e)=>{if(exporting){e.Cancel=true;Notify("导出还在进行，请在完成后关闭。");return;}if(!FlushCards()){e.Cancel=true;return;}if(running!=null){e.Cancel=true;running.Cancel();Notify("正在停止，保存进度后可关闭窗口。");}if(mic!=null)Record();};
  }
  void DemoClick(object s,RoutedEventArgs e){View(Example(),true);}
- void OpenFolder(string path){Directory.CreateDirectory(path);Process.Start(new ProcessStartInfo("explorer.exe","\""+path+"\""){UseShellExecute=true});}
  void UpdateKey(){B("Connect").Content=prefs.Key==""?"设置 DeepSeek":"●  DeepSeek";B("Connect").ToolTip=prefs.Model;}
  void History(){
  var h=F<StackPanel>("Hist");h.Children.Clear();
@@ -94,7 +99,7 @@ partial class Studio{
  var job=doc;var b=new Button{Style=(Style)w.Resources["Side"],ToolTip=job.Title,HorizontalContentAlignment=HorizontalAlignment.Stretch};
  var p=new StackPanel();p.Children.Add(new TextBlock{Text=job.Title.Length>0?job.Title:"未完成的录音",TextTrimming=TextTrimming.CharacterEllipsis});
  p.Children.Add(new TextBlock{Text=job.Id.Substring(4,2)+"/"+job.Id.Substring(6,2)+"   "+(job.Done?job.Medium:"可继续"),FontSize=11,Foreground=Paint("#98BEAD"),Margin=new Thickness(0,4,0,0)});
- b.Content=p;b.Click+=(s,e)=>View(job,false);h.Children.Add(b);}
+ b.Content=p;b.Click+=(s,e)=>{if(FlushCards())View(Local.Read<Job>(Local.Place(job)),false);};h.Children.Add(b);}
  if(h.Children.Count==0)h.Children.Add(new TextBlock{Text="还没有整理记录",Margin=new Thickness(9,3,0,0),FontSize=13,Foreground=Paint("#88B19F")});
  }
  void AddFiles(IEnumerable<string> paths){
@@ -122,7 +127,7 @@ partial class Studio{
  timer.Stop();try{mic.Stop();AddFiles(new[]{recording});Notify("已添加录音，点击开始后将由 DeepSeek 转写。");}
  catch(Exception ex){Error(ex.Message);}finally{mic.Dispose();mic=null;T("MicText").Text="录音";T("MicText").Foreground=Paint("#254842");LockRecording(false);}
  }}
- void LockRecording(bool locked){foreach(string n in new[]{"New","Example","OpenDemo","Start","Hist"})F<FrameworkElement>(n).IsEnabled=!locked;Show("Count",!locked);}
+ void LockRecording(bool locked){foreach(string n in new[]{"New","Example","OpenDemo","Research","ReadPlatform","Start","Hist"})F<FrameworkElement>(n).IsEnabled=!locked;Show("Count",!locked);}
  void Steps(int step){
  var row=F<UniformGrid>("Stages");row.Children.Clear();
  int i=0;foreach(string title in new[]{"清洗文稿","抽取要点","分层总结","生成表格","设计图文"}){
@@ -135,21 +140,27 @@ partial class Studio{
  void Base(bool editing){
  Show("Back",!editing);Show("Welcome",editing);Show("Results",!editing);Show("Connect",editing);Show("Entry",editing);
  foreach(string n in new[]{"Export","Copy"})Show(n,!editing);Show("Remove",!editing&&!example);
+ designAction.Visibility=Vis(!editing&&current!=null&&(Posters.Has(current)));
+ publishAction.Visibility=Vis(!editing&&current!=null&&!string.IsNullOrWhiteSpace(current.Article));
  Show("Stages",editing);
  }
  void Reset(Job job){
+ if(!LeaveCards())return;
  draft=job;current=null;example=false;Base(true);Steps(-2);T("Heading").Text="对话工作室";Box("Input").Text=job.Original;Box("Req").Text=job.Request;
  B("Options").Content=job.Medium+"   ▾";Attach();Box("Input").Focus();
  Notify("点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。");
  }
  async Task Go(Job resume=null){
  if(running!=null||mic!=null)return;
- if(resume==null&&string.IsNullOrWhiteSpace(Box("Input").Text)&&draft.Paths.Count==0){Notify("请先输入对话或添加一段录音。");Box("Input").Focus();return;}
+ if(exporting){Notify("导出尚未结束，请稍候。");return;}
+ if(!LeaveCards())return;
+ if(resume==null&&!draft.Research&&string.IsNullOrWhiteSpace(Box("Input").Text)&&draft.Paths.Count==0){Notify("请先输入对话或添加一段录音。");Box("Input").Focus();return;}
+ if(resume==null&&draft.Research&&draft.Mode!="平台文章"&&draft.Mode!="已有文章"&&string.IsNullOrWhiteSpace(draft.Query)){Notify("请填写要搜索的主题、想法或公开文章链接。");return;}
  if(prefs.Key==""){Config();if(prefs.Key=="")return;}
  Job j=resume;
  if(j==null){draft.Original=Box("Input").Text.Trim();draft.Request=Box("Req").Text.Trim();j=Local.Json().Deserialize<Job>(Local.Json().Serialize(draft));}
  running=new CancellationTokenSource();var ct=running.Token;
- foreach(string name in new[]{"New","OpenDemo","Example","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back"})F<FrameworkElement>(name).IsEnabled=false;
+ foreach(string name in new[]{"New","OpenDemo","Example","Research","ReadPlatform","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back","Design","Publish"})F<FrameworkElement>(name).IsEnabled=false;
  Show("ProgressBox",true);Show("Stages",true);T("Progress").Text="准备开始…";
  B("Start").Content="整理中…";string err=null;
  try{
@@ -158,7 +169,7 @@ partial class Studio{
  }catch(OperationCanceledException){err="已取消。";}catch(Exception ex){err=ex.Message;}
  finally{
  running.Dispose();running=null;
- foreach(string name in new[]{"New","OpenDemo","Example","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back"})F<FrameworkElement>(name).IsEnabled=true;
+ foreach(string name in new[]{"New","OpenDemo","Example","Research","ReadPlatform","Entry","Hist","Results","Settings","Connect","Remove","Export","Copy","Back","Design","Publish"})F<FrameworkElement>(name).IsEnabled=true;
  B("Start").Content="开始整理   ↑";Show("ProgressBox",false);Steps(-2);History();}
  if(j.Done)Reset(new Job());
  if(j.Done||j.Summary!=""||resume!=null)View(j,false);

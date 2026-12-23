@@ -87,7 +87,7 @@ namespace Shiyan
             if (report == null) report = delegate {};
             bool red = (medium ?? "").Contains("小红书");
             if (target<=0) target = red ? 700 : 3000;
-            target = red ? Math.Max(500,Math.Min(target,900)) : Math.Max(1000,Math.Min(target,12000));
+            target = Math.Max(100,Math.Min(target,12000));
             string style = red ? "小红书图文。标题精炼，开头给读者具体场景，内容适合逐页做图。短段、少量重点词和相关话题，避免夸张承诺。"
                 : (medium ?? "").Contains("公众号") ? "微信公众号。用读者熟悉的矛盾切入，短段落方便手机阅读，结尾留一项值得实践的建议。"
                 : "深度长文。用连贯的论证和具体例子讲透主题，主动考虑反例、适用条件和可执行的建议。";
@@ -106,10 +106,10 @@ namespace Shiyan
             var seen = new HashSet<string>();
             if (target <= 2400) {
                 report("正在撰写"+medium+"，目标 "+target+" 字");
-                string request = "写一篇完整文章。用 # 标题 开头，正文约 " + target + " 个汉字（不计标点），不省略任何部分。";
+                string request = "写一篇完整文章。用 # 标题 开头，正文约 " + target + " 个汉字，绝对不能超过此上限（不计标题、来源、标点），不省略任何部分。";
                 article = Unique(await ask(request).ConfigureAwait(false), seen);
                 int n = Size(article);
-                if (n<target*.88 || n>target*1.18 || (red && (n>900 || n<500))) {
+                if (n<target*.88 || n>target) {
                     report("初稿 "+n+" 字，正在调整篇幅");
                     string draft = await ask(request+"\n原稿正文为 "+n+" 字。请保留事实，调整内容和长度，输出修订后的全稿。\n"+article).ConfigureAwait(false);
                     draft = Unique(draft,new HashSet<string>());
@@ -156,6 +156,28 @@ namespace Shiyan
                 }
                 article="# "+title+"\n\n"+string.Join("\n\n",parts);
             }
+            if(Size(article)>target){
+                report("正在将正文压缩到 "+target+" 字以内");
+                if(target<=3600){
+                    var shorter=await deep(Policy,"请压缩到 "+(int)(target*.92)+" 字，保留完整结论和原引用序号，禁止增加事实。只输出以 # 标题 开头的完整文章。\n"+article);
+                    if(Size(shorter)>0 && Size(shorter)<Size(article))article=Clean(shorter);
+                } else {
+                    var sections=Regex.Split(article,@"(?m)(?=^## )");
+                    int full=Size(article);
+                    for(int i=0;i<sections.Length;i++) {
+                        ct.ThrowIfCancellationRequested();
+                        int allot=(int)((double)Size(sections[i])*target/full);
+                        if(allot<1)continue;
+                        if(i==sections.Length-1 && Size(sections[i])>allot){
+                            var ending=await deep(Policy,"将末节压缩至 "+allot+" 字以内，保留结论、小标题和引用序号，禁止增加事实。\n"+sections[i]);
+                            if(Size(ending)>0&&Size(ending)<Size(sections[i]))sections[i]=ending;
+                        }
+                        sections[i]=Researcher.MaxLength(sections[i],allot);
+                    }
+                    article=string.Join("\n\n",sections);
+                }
+                article=Researcher.MaxLength(article,target);
+            }
             int actual=Size(article);
             if(actual==0) throw new InvalidOperationException("未收到有效文章，请重试。");
             report("成稿 "+actual+" 字（正文，不计标点）"+(actual<target*.9?"，未达到目标篇幅":""));
@@ -163,4 +185,3 @@ namespace Shiyan
         }
     }
 }
-

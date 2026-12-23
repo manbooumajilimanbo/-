@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="拾言  ·  对话工作室" Background="#F8F9F6" Width="1180" Height="820" MinWidth="930" MinHeight="635" WindowStartupLocation="CenterScreen" Foreground="#182F2B" FontFamily="Microsoft YaHei UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="拾言2.1  ·  资料与创作工作室" Background="#F8F9F6" Width="1180" Height="820" MinWidth="930" MinHeight="635" WindowStartupLocation="CenterScreen" Foreground="#182F2B" FontFamily="Microsoft YaHei UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
 <Window.Resources>
 <Style TargetType="Button"><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="13,8"/><Setter Property="Foreground" Value="#254842"/><Setter Property="Background" Value="Transparent"/><Setter Property="Template"><Setter.Value>
 <ControlTemplate TargetType="Button"><Border x:Name="Outer" CornerRadius="8" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>
@@ -20,6 +20,8 @@
 </StackPanel>
 <Button Name="New" FontWeight="Bold" FontSize="15" Padding="10,11" Foreground="#103E36" Background="#C2F3D5" Content="＋   新建整理"/>
 <Button Name="Example" Style="{StaticResource Side}" Margin="0,10,0,0"><StackPanel Orientation="Horizontal"><Path Data="M1 1H13V16H1Z M4 5H10M4 8H10M4 11H8" Stroke="#B7DBCB" Margin="0,1,11,0" StrokeThickness="1.4" /> <TextBlock Text="查看示例"/></StackPanel></Button>
+<Button Name="Research" Style="{StaticResource Side}" Margin="0,3,0,0" Content="⌕   联网资料与写作"/>
+<Button Name="ReadPlatform" Style="{StaticResource Side}" Margin="0,3,0,0" Content="◉   读取公众号 / 小红书"/>
 <Border Background="#315950" Height="1" Margin="6,15,6,21"/>
 <TextBlock Text="本地记录" FontSize="12" FontWeight="Bold" Foreground="#A7C6BA" Margin="9,0,0,12"/>
 </StackPanel>
@@ -33,7 +35,9 @@
 <Grid.RowDefinitions><RowDefinition Height="71"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <DockPanel LastChildFill="True">
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-<Button Name="Remove" Content="删除" Foreground="#975246" Visibility="Collapsed"/>
+<Button Name="Design" Content="编辑图文" Visibility="Collapsed" Margin="0,0,4,0"/>
+<Button Name="Publish" Style="{StaticResource Go}" Content="发布辅助" Visibility="Collapsed" Margin="0,0,4,0"/>
+<Button Name="Remove" Content="删除记录" ToolTip="删除整条历史记录" Foreground="#975246" Visibility="Collapsed"/>
 <Button Name="Copy" Content="复制" Visibility="Collapsed" Margin="4,0"/>
 <Button Name="Export" Style="{StaticResource Go}" Content="导出全部" Visibility="Collapsed"/>
 <Button Name="Connect" Background="#E6F0EA" FontSize="12" Content="设置 DeepSeek" Foreground="#176550" Padding="12,6"/></StackPanel>
@@ -66,7 +70,7 @@
 <Grid Name="Results" Visibility="Collapsed"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
 <WrapPanel Name="Tabs" Margin="0,0,0,6"/>
 <Border Grid.Row="1" Background="White" CornerRadius="13" BorderBrush="#DFE6E1" BorderThickness="1" Padding="3,5">
-<Grid><ScrollViewer Name="ContentScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="Images" Margin="15,6,15,10"/></ScrollViewer>
+<Grid><Grid Name="CardArea" Visibility="Collapsed"/><ScrollViewer Name="ContentScroll" VerticalScrollBarVisibility="Auto"><StackPanel Name="Images" Margin="15,6,15,10"/></ScrollViewer>
 <RichTextBox Name="Reader" BorderThickness="0" Background="White" FontSize="15" IsReadOnly="True" VerticalScrollBarVisibility="Auto" IsDocumentEnabled="False" Margin="9,5"/></Grid></Border>
 </Grid>
 </Grid>
@@ -95,6 +99,19 @@
 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><TextBlock Name="Count" Foreground="#799085" FontSize="12" Margin="0,0,12,0" VerticalAlignment="Center"/>
 <Button Name="Start" Style="{StaticResource Go}" Padding="18,10" Content="开始整理   ↑" ToolTip="Ctrl + Enter"/></StackPanel></Grid>
 </Grid></Border>
-<DockPanel Margin="4,10,4,12"><TextBlock Name="Foot" Foreground="#648075" FontSize="12" TextTrimming="CharacterEllipsis" Text="点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。"/></DockPanel>
+<Border Name="ExportBar" Visibility="Collapsed" CornerRadius="10" Background="#E0F2E9" Padding="12,9" Margin="0,0,0,4">
+<Grid>
+<Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<DockPanel><StackPanel Name="ExportActions" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+<Button Name="OpenResult" Content="打开文件夹" Style="{StaticResource Go}" Padding="11,5"/>
+<Button Name="CopyResult" Content="复制路径" Padding="10,5" Margin="4,0,0,0"/>
+<Button Name="LocateZip" Content="定位 ZIP" Padding="10,5"/>
+<Button Name="DismissExport" Content="×" Padding="7,2" FontSize="17" ToolTip="关闭提示"/>
+</StackPanel>
+<TextBlock Name="ExportState" FontWeight="DemiBold" Foreground="#0D5849" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,5,0"/>
+</DockPanel>
+<TextBox Name="ExportPath" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" Padding="0,2" VerticalScrollBarVisibility="Disabled"/>
+</Grid></Border>
+<DockPanel Margin="4,6,4,10"><TextBlock Name="Foot" Foreground="#648075" FontSize="12" TextTrimming="CharacterEllipsis" Text="点击开始后，所选文本和录音将发送至 DeepSeek。记录保存在程序所在目录。"/></DockPanel>
 </StackPanel></Grid>
 </Grid></Window>

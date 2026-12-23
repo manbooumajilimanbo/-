@@ -1,44 +1,21 @@
-# 拾言 · Windows 对话工作室
+# 构建拾言 2.1
 
-把会议记录、访谈或录音放进输入框，再写下整理要求。拾言使用五个 DeepSeek 智能体，依次完成文稿清理、要点提取、分层总结、制表和图文设计。结果可以导出为 Markdown 和 PNG。
+在 Windows x64 上安装 .NET Framework 4.8 或更高版本和 64 位 PowerShell 7。使用系统 .NET Framework 的 C# 编译器和 WPF 程序集。无需提供 API 密钥。
 
-![拾言首页](界面预览.png)
+在仓库根目录运行以下命令。
 
-## 安装与使用
+```powershell
+pwsh -NoProfile -File .\拾言\build.ps1 -Check
+```
 
-在仓库的 **Releases** 页面打开 **拾言 v1.0**。Windows 10 或 11 需要 .NET Framework 4.8。
+脚本从 [NuGet](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3967.48) 下载 Microsoft.Web.WebView2 1.0.3967.48，并校验固定的 SHA-256。离线时可通过 `-WebViewPackage` 提供已下载的同版本 .nupkg 文件。WebView2 的许可与声明随安装版和便携版分发。
 
-| 文件 | 使用方法 |
-| --- | --- |
-| Shiyan-Setup.zip | 解压后运行 Shiyan-Setup.exe，可选择安装目录和创建桌面快捷方式。 |
-| Shiyan-Portable.zip | 解压到有写入权限的文件夹，双击拾言.exe。 |
-| SHA256SUMS.txt | 用于核对两个压缩包的 SHA-256。 |
+`-Check` 需要交互式 Windows 桌面和中文字体。测试在独立临时目录内使用示例数据和模拟服务，检查图文卡编辑、撤销、自动保存、导出路径、PNG、ZIP、安装目录和快捷方式。只需构建时可省略该参数。
 
-打开“查看示例”可以离线体验。正式处理时，请在“DeepSeek 设置”中使用自己的 API 密钥。所有角色都调用 DeepSeek，无需 ChatGPT 账号。模型、语音转写和检索的可用性及费用取决于服务商和账号权限。详见[使用说明](使用说明.txt)。
+生成的三个分发文件位于 `拾言/dist` 目录。
 
-## 数据与隐私
+- `Shiyan-2.1-Setup-win-x64.exe` 为当前用户安装，可创建桌面快捷方式。
+- `Shiyan-2.1-Portable-win-x64.zip` 包含应用、三个 WebView2 组件、使用说明和许可证文件。
+- `SHA256SUMS.txt` 记录两个包的 SHA-256。可用 PowerShell 的 `Get-FileHash` 比对。
 
-处理时，相关的对话、音频片段或查询词会发送给 DeepSeek。上传前请确认已获必要授权。设置和历史记录使用当前 Windows 用户的加密功能保存。录音和导出文件是明文，请妥善保管。迁移时请使用干净的便携包，并重新配置密钥。
-
-## 构建与测试
-
-在装有 .NET Framework 4.8 和系统 C# 编译器的 Windows 桌面环境中，进入本目录并使用 PowerShell 执行以下命令。
-
-    .\build.ps1
-
-主程序和安装器位于 dist 目录。要运行离线集成测试和安装测试，执行以下命令。
-
-    .\build.ps1 -Check
-
-测试会自行生成静音样本，使用模拟接口验证五个处理阶段、导出和安装。无需真实密钥。真实语音识别、检索、模型调用及麦克风需另行验证。
-
-## 取回 v1.0
-
-要重新使用这一版，可在 Releases 中选择 v1.0，将便携版解压到新目录。请先备份现有记录。
-
-要从这一版继续开发，在仓库根目录执行以下命令，新分支会保留主分支的历史。
-
-    git fetch origin --tags
-    git switch -c restore-v1.0 v1.0
-
-[版本记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
+测试产生的截图、示例记录、浏览器目录和本机设置不应提交或分发。正式版本只分发构建脚本列出的文件。构建过程未对程序做代码签名。

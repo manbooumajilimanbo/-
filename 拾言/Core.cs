@@ -14,7 +14,7 @@ using System.Web.Script.Serialization;
 using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Shiyan {
 public class Prefs { public string Model="deepseek-flash", Key=""; public bool Remember=true; }
-public class Job {
+public partial class Job {
  public string Id=DateTime.Now.ToString("yyyyMMddHHmmssfff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6),Title="",Raw="",Clean="",Points="",Summary="",Tables="",News="",Article="",Prompt="",Topic="",Angle="",Medium="对话纪要",Original="",Request="",Recall="",MapTitle="",Query="";
  public List<string> Cleaned=new List<string>(),Extracted=new List<string>(),Paths=new List<string>();public int AudioOffset;
  public int Target=2000;
@@ -68,7 +68,7 @@ static class Local{
  public static string S(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v!=null?v.ToString().Trim():"";}
  public static IEnumerable<D> Rows(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v is System.Collections.IEnumerable?((System.Collections.IEnumerable)v).OfType<D>():Enumerable.Empty<D>();}
 }
-class Deep : IDisposable{
+partial class Deep : IDisposable{
  readonly HttpClient client;
  readonly Prefs config;
  readonly CancellationToken token;
@@ -124,7 +124,7 @@ class Deep : IDisposable{
  foreach(var r in Local.Rows(result,"results")){
  var url=Local.S(r,"url");Uri u;
  if(!Uri.TryCreate(url,UriKind.Absolute,out u)||(u.Scheme!="http"&&u.Scheme!="https"))continue;
- b.AppendLine("["+ (++i)+"] "+Local.S(r,"title")+" "+Local.S(r,"publish_date")).AppendLine(url).AppendLine(Local.Cut(Local.S(r,"summary"),520)).AppendLine();}
+ b.AppendLine("["+ (++i)+"] "+Local.S(r,"title")+" "+Local.S(r,"date")).AppendLine(url).AppendLine(Local.Cut(Local.S(r,"summary"),520)).AppendLine();}
  return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:"本次未检索到相关来源，请勿杜撰热点。";
  }
 }

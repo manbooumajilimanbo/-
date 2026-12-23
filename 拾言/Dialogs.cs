@@ -78,6 +78,8 @@ partial class Studio{
  }
  string selected;
  void View(Job job,bool demo){
+ if(!LeaveCards())return;
+ if(!exporting&&job!=current)Show("ExportBar",false);
  current=job;example=demo;Base(false);
  var tabs=F<WrapPanel>("Tabs");tabs.Children.Clear();
  T("Heading").Text=(demo?"示例   /   ":"")+(job.Title==""?"未完成的整理":job.Title);
@@ -85,13 +87,16 @@ partial class Studio{
  pages.Add("总结",job.Summary);pages.Add("要点",job.Points);pages.Add("表格",job.Tables);
  if(job.Nodes.Count>0){
  pages.Add("结构图",job.MapTitle+"\n"+string.Join("\n",job.Nodes.Select(t=>t[0]+"："+t[1]))+"\n\n"+job.Prompt);
- pages.Add("图文卡",string.Join("\n\n",job.Cards.Select(k=>k[0]+"\n"+k[1])));}
+ }
+ if(Posters.Has(job))pages.Add("图文卡","图文卡");
  pages.Add("文章",job.Article);pages.Add("热点",job.News);pages.Add("文稿",job.Clean);pages.Add("原文",job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
  var pair=entry;var btn=Act(tabs,pair.Key);btn.Padding=new Thickness(10,7,10,7);
- btn.Click+=(s,e)=>{foreach(Button other in tabs.Children){other.Background=Brushes.Transparent;other.Foreground=Paint("#395E53");}
+ btn.Click+=(s,e)=>{if(pair.Key=="图文卡"&&commitCards!=null)return;
+ if(!LeaveCards())return;
+ foreach(Button other in tabs.Children){other.Background=Brushes.Transparent;other.Foreground=Paint("#395E53");}
  btn.Background=Paint("#D9EFE4");btn.Foreground=Paint("#065C41");Page(job,pair.Key,pair.Value);};
  if(first==null)first=btn;
  }
@@ -100,16 +105,17 @@ partial class Studio{
  if((Box("Input").Text.Length>0||draft.Paths.Count>0)&&Box("Input").Text!=job.Raw&&!Yes("使用这份对话替换编辑框中的草稿？"))return;
  Reset(new Job{Original=job.Raw,Request=job.Request,Topic=job.Topic,Angle=job.Angle,Target=job.Target,Medium=job.Medium,Search=job.Search,Query=job.Query,UseHistory=job.UseHistory});};
  if(first!=null)first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
- Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   导出全部可保存 Markdown 和高清 PNG。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
+ Notify(demo?"内置示例，未发起网络请求。点击“带回编辑”可试用原始对话。":job.Done?"已完成  ·  "+job.Medium+"   |   点图文卡直接编辑，导出全部可保存文稿、高清 PNG 和 ZIP。":"已保留进度。点击继续，可从未完成的步骤重新开始。");
  }
  void Page(Job j,string kind,string text){
  selected=text;var r=F<RichTextBox>("Reader");var p=F<StackPanel>("Images");p.Children.Clear();
- bool picture=kind=="表格"||kind=="结构图"||kind=="图文卡";
+ if(kind=="图文卡"){Show("Reader",false);Show("ContentScroll",false);Design(j,example);return;}
+ bool picture=kind=="表格"||kind=="结构图";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
  foreach(byte[] data in Flow.Pictures(j,kind)){
  var b=new BitmapImage();using(var ms=new MemoryStream(data)){b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=ms;b.DecodePixelWidth=1400;b.EndInit();b.Freeze();}
- p.Children.Add(new Image{Source=b,Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"?480:1500,Margin=new Thickness(0,5,0,10)});}
+ p.Children.Add(new Image{Source=b,Stretch=Stretch.Uniform,MaxWidth=1500,Margin=new Thickness(0,5,0,10)});}
  if(kind=="结构图"&&j.Prompt!="")Caption(p,"绘图提示词   "+j.Prompt);
  if(p.Children.Count==0)Caption(p,text);
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;

@@ -32,3 +32,11 @@ sample.wav
 *.pem
 *.pfx
 *.bundle
+
+浏览器数据/
+构建/
+buildtmp/
+旧版资料备份/
+发布工作/
+*.lnk
+*.nupkg
