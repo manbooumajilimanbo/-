@@ -14,6 +14,7 @@ public partial class Job {
  public bool MapEnabled=true,RestrictLength=true,UseWeb=false;
  public List<Poster> Designs=new List<Poster>();
  public bool Research {get{return Mode!="对话";}}
+ internal bool CompactResearchResults {get{return Done&&Research&&Mode!="平台文章"&&Mode!="已有文章";}}
 }
 partial class Deep {
  public Task<D> Lookup(string term,int count){return Call("v1/tools/search",new{query=term,count=count,need_content=true});}

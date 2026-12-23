@@ -229,8 +229,9 @@ partial class Studio{
  void Base(bool editing){
  Show("Back",!editing);Show("Welcome",editing);Show("Results",!editing);Show("Connect",editing);Show("Entry",editing);
  foreach(string n in new[]{"Export","Copy"})Show(n,!editing);Show("Remove",!editing&&!example);
- designAction.Visibility=Vis(!editing&&current!=null&&(Posters.Has(current)));
- publishAction.Visibility=Vis(!editing&&current!=null&&current.Post==null&&!string.IsNullOrWhiteSpace(current.Article));
+ bool showExtras=!editing&&current!=null&&!current.CompactResearchResults;
+ designAction.Visibility=Vis(showExtras&&Posters.Has(current));
+ publishAction.Visibility=Vis(showExtras&&current.Post==null&&!string.IsNullOrWhiteSpace(current.Article));
  Show("Stages",editing);
  }
  void Reset(Job job){

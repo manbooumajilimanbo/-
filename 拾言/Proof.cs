@@ -138,6 +138,21 @@ partial class Studio{
  };
  dialog(Config,"settings");dialog(Options,"medium");dialog(Expand,"fulltext");
  CardProof();
+ var researchTabs=Example();
+ researchTabs.Mode="资料";
+ researchTabs.Tables="| 项目 | 证据 |";
+ researchTabs.Article="# 测试成稿";
+ researchTabs.News="公开来源";
+ View(researchTabs,true);
+ Require(F<WrapPanel>("Tabs").Children.OfType<Button>().Select(b=>(string)b.Content)
+  .SequenceEqual(new[]{"结构图","Markdown 编辑","原文","带回编辑"}),"completed online research tabs");
+ Require(!B("Design").IsVisible&&!B("Publish").IsVisible,"completed online research shortcuts");
+ researchTabs.Done=false;
+ View(researchTabs,true);
+ Require(F<WrapPanel>("Tabs").Children.OfType<Button>().Any(b=>(string)b.Content=="继续"),"unfinished research can resume");
+ researchTabs.Done=true;researchTabs.Mode="平台文章";
+ View(researchTabs,true);
+ Require(F<WrapPanel>("Tabs").Children.OfType<Button>().Any(b=>(string)b.Content=="文章"),"platform article retains its result tabs");
  View(Example(),true);Snap("report");
  var picker=TopicPicker(current);
  if(picker.Items.Count!=current.Notes.Topics.Count||

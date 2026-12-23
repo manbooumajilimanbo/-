@@ -19,7 +19,7 @@ partial class Studio {
   commitCards=null;
   var host=F<Grid>("CardArea");
   host.Children.Clear();host.Visibility=Visibility.Collapsed;
-  if(current!=null)designAction.Visibility=Vis(Posters.Has(current));
+  if(current!=null)designAction.Visibility=Vis(!current.CompactResearchResults&&Posters.Has(current));
   return true;
  }
 

@@ -160,7 +160,11 @@ partial class Studio{
  string title=job.Title==""?"未完成的整理":job.Title;
  T("Heading").Text=(demo?"示例   /   ":"")+(job.EditedMarkdown==null?title:Markdown.Title(job.EditedMarkdown,title));
  var pages=new Dictionary<string,string>();
- if(job.Post!=null){
+ bool compact=job.CompactResearchResults;
+ if(compact){
+  pages.Add("结构图",job.Nodes.Count==0?"本次任务未生成结构图。":job.MapTitle+"\n"+
+   string.Join("\n",job.Nodes.Select(node=>node[0]+"："+node[1]))+"\n\n"+job.Prompt);
+ }else if(job.Post!=null){
   var post=job.Post;
   string kind=job.Medium=="微信公众号"?"公众号成稿":job.Medium=="小红书图文"?"小红书发布稿":"知乎长文";
   string digest=job.Medium=="微信公众号"&&post.Digest!=""?"**摘要**　"+post.Digest+"\n\n":"";
@@ -178,9 +182,9 @@ partial class Studio{
  pages.Add("文章",job.Article);pages.Add("热点",job.News);
  if(job.Research)pages.Add("文稿",job.Clean);
  }
- pages.Add("原文",job.Raw);
+ pages.Add("原文",compact&&string.IsNullOrWhiteSpace(job.Raw)?"本次任务没有保存原文。":job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
- bool wechatMarkdown=job.Done&&job.Post!=null&&job.Medium=="微信公众号";
+ bool wechatMarkdown=!compact&&job.Done&&job.Post!=null&&job.Medium=="微信公众号";
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
  var pair=entry;var btn=Act(tabs,pair.Key);btn.Padding=new Thickness(10,7,10,7);
@@ -191,16 +195,18 @@ partial class Studio{
  if(first==null)first=btn;
  if(wechatMarkdown&&pair.Key=="公众号成稿")
   Act(tabs,"Markdown").Click+=(s,e)=>EditMarkdown(job,demo);
+ if(compact&&pair.Key=="结构图")
+  Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  }
- if(job.Post!=null&&PublicationMode(job)){
+ if(!compact&&job.Post!=null&&PublicationMode(job)){
   Act(tabs,"准备发布").Click+=async(s,e)=>await PreparePublication(job,(Button)s);
   if(!demo&&job.EditedMarkdown==null&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
    Act(tabs,"补齐配图").Click+=async(s,e)=>await RevisePublication(true);
  }
- if(!wechatMarkdown&&job.Done&&(job.Post!=null||Markdown.EditsResearchArticle(job)||!string.IsNullOrWhiteSpace(job.Summary)))
+ if(!compact&&!wechatMarkdown&&job.Done&&(job.Post!=null||Markdown.EditsResearchArticle(job)||!string.IsNullOrWhiteSpace(job.Summary)))
   Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
- if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
+ if(!compact&&job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
  Act(tabs,"热点追踪").Click+=(s,e)=>HotspotDialog(job,demo);
  Act(tabs,"视频").Click+=(s,e)=>VideoDialog(job);
  }
@@ -656,7 +662,7 @@ partial class Studio{
  bool picture=kind=="表格"||kind=="结构图"||kind=="发布配图";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
- foreach(byte[] data in Flow.Pictures(j,kind)){
+ foreach(byte[] data in kind=="结构图"&&j.Nodes.Count==0?Enumerable.Empty<byte[]>():Flow.Pictures(j,kind)){
  p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="发布配图"&&j.Medium=="小红书图文"?480:1500,Margin=new Thickness(0,5,0,10)});}
  if(kind=="发布配图"&&j.Medium=="微信公众号"){
   if(!string.IsNullOrWhiteSpace(j.Post.PhotoStatus))Caption(p,j.Post.PhotoStatus);
