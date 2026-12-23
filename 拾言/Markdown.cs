@@ -21,10 +21,11 @@ namespace Shiyan
 
         internal static string InitialText(Job job,Action<string,byte[]> addImage)
         {
-            if(EditsResearchArticle(job))return job.EditedMarkdown??job.Article;
             if(job.Post==null){
-                string body=Flow.SummaryExportBody(job,addImage);
-                return job.EditedMarkdown??job.SummaryDocument(body);
+                string body=EditsResearchArticle(job)?job.Article:job.SummaryDocument(Flow.SummaryExportBody(job,addImage));
+                var cards=Posters.For(job);
+                for(int i=0;i<cards.Count;i++)addImage(Flow.CardFileName(i),Posters.Render(cards[i]));
+                return WithCardImages(job.EditedMarkdown??body,cards.Count);
             }
             var post=job.Post;
             if(job.Medium=="微信公众号"){
@@ -32,6 +33,24 @@ namespace Shiyan
                 return job.EditedMarkdown??"# "+post.Title+"\n\n"+Writing.ArticleMarkdown(post);
             }
             return job.EditedMarkdown??"# "+post.Title+"\n\n"+post.Body;
+        }
+
+        internal static string WithCardImages(string text,int count)
+        {
+            if(count==0)return text;
+            var placed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool code=false;
+            foreach(string source in Lines(text)){
+                string line=source.Trim();
+                if(line.StartsWith("```",StringComparison.Ordinal)){code=!code;continue;}
+                if(code)continue;
+                var link=Picture.Match(line);
+                if(link.Success)placed.Add(link.Groups[2].Value);
+            }
+            var missing=Enumerable.Range(0,count).Where(index=>!placed.Contains(Flow.CardFileName(index))).ToList();
+            if(missing.Count==0)return text;
+            var images=string.Join("\n\n",missing.Select(index=>"![图文卡 "+(index+1)+"]("+Flow.CardFileName(index)+")"));
+            return text.TrimEnd()+(code?"\n```":"")+"\n\n"+images;
         }
 
         internal static string[] Lines(string text){return text.Replace("\r","").Split('\n');}

@@ -141,6 +141,7 @@ static class Flow{
    return Visuals.Tables(job.Notes.TopicTable(topic,job.MeetingPoints));
   return Visuals.Map(topic.Title,job.Notes.TopicRows(topic,job.MeetingPoints,false));
  }
+ internal static string CardFileName(int index){return "图文卡-"+(index+1).ToString("00")+".png";}
  internal static string ExportTitle(Job job){
   string name=job.EditedMarkdown==null?job.Title:Markdown.Title(job.EditedMarkdown,job.Title);
   string title=Regex.Replace(Local.Cut(name,60),@"[\\/:*?""<>|\x00-\x1F]","_").Trim().TrimEnd('.',' ');
@@ -191,20 +192,23 @@ static class Flow{
  }
  string summary=SummaryExportBody(j,(name,image)=>File.WriteAllBytes(Path.Combine(dir,name),image));
  bool articleEdit=Markdown.EditsResearchArticle(j);
+ var cards=Posters.For(j);
  string summaryFile=articleEdit?j.SummaryDocument(summary):j.EditedMarkdown??j.SummaryDocument(summary);
+ if(!articleEdit)summaryFile=Markdown.WithCardImages(summaryFile,cards.Count);
+ string articleFile=articleEdit?Markdown.WithCardImages(j.EditedMarkdown??j.Article,cards.Count):j.Article;
  if(j.EditedMarkdown!=null&&!articleEdit)summary=Markdown.WithoutTitle(j.EditedMarkdown);
- write("完整报告.md",j.Report(summary,articleEdit?j.EditedMarkdown:null));
+ if(!articleEdit)summary=Markdown.WithCardImages(summary,cards.Count);
+ write("完整报告.md",j.Report(summary,articleFile));
  write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);
- write("文章.md",articleEdit?j.EditedMarkdown??j.Article:j.Article);write("要点.md",j.PointsDocument());
+ write("文章.md",articleFile);write("要点.md",j.PointsDocument());
  write("分层总结.md",summaryFile);write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
  if(j.Research)write("表格.md",j.Tables);
  if(j.Nodes.Count>0)SaveFigures("结构图",()=>Pictures(j,"结构图"),dir,status,errors);
  if(j.Research&&!string.IsNullOrWhiteSpace(j.Tables))SaveFigures("表格",()=>Visuals.Tables(j.Tables),dir,status,errors);
  write("图文卡文案.txt",Posters.CopyText(j));
- var cards=Posters.For(j);
  for(int i=0;i<cards.Count;i++){
   status("正在导出图文卡  "+(i+1)+" / "+cards.Count);
-  try{File.WriteAllBytes(Path.Combine(dir,"图文卡-"+(i+1).ToString("00")+".png"),Posters.Render(cards[i]));}
+  try{File.WriteAllBytes(Path.Combine(dir,CardFileName(i)),Posters.Render(cards[i]));}
   catch(Exception ex){errors.Add("第 "+(i+1)+" 张图文卡未导出，"+ex.Message);}
  }
  }

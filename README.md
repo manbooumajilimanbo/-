@@ -8,7 +8,7 @@
 
 1. 在 Windows 10 或 11 x64 上运行安装向导，选择有写入权限的文件夹。使用便携版时，请完整解压 ZIP，再双击“拾言3.0.exe”。两个版本均未做代码签名。
 2. 打开“查看示例”体验图文卡编辑。要使用 AI 功能，请在“设置 DeepSeek”中填写自己的 API 密钥。模型和工具的可用性、计费由 DeepSeek 账户及服务决定。
-3. 在“新建整理”中输入对话，完成后可查看纪要并编辑图文卡。在“联网资料与写作”中输入选题，完成后的结果栏只显示结构图、Markdown 编辑、原文和带回编辑。
+3. 在“新建整理”中输入对话，完成后可查看纪要并编辑图文卡。在“联网资料与写作”中输入选题，完成后的结果栏只显示结构图、图文卡、Markdown 编辑、原文和带回编辑。
 4. 点击“导出全部”后先选择 ZIP 的保存位置。完成提示可以打开文件夹、复制路径或定位 ZIP。只想保存当前图文卡时，点击“导出本页 PNG”。
 
 需要 [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) 或更高版本。内置网页阅读需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。可在官方页面登录后手动选取有权使用的正文。发布前请自行核对来源和内容，并在平台编辑器中确认提交。

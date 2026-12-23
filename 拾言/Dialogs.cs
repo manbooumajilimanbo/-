@@ -164,6 +164,7 @@ partial class Studio{
  if(compact){
   pages.Add("结构图",job.Nodes.Count==0?"本次任务未生成结构图。":job.MapTitle+"\n"+
    string.Join("\n",job.Nodes.Select(node=>node[0]+"："+node[1]))+"\n\n"+job.Prompt);
+  if(Posters.Has(job))pages.Add("图文卡",Posters.CopyText(job));
  }else if(job.Post!=null){
   var post=job.Post;
   string kind=job.Medium=="微信公众号"?"公众号成稿":job.Medium=="小红书图文"?"小红书发布稿":"知乎长文";
@@ -195,7 +196,7 @@ partial class Studio{
  if(first==null)first=btn;
  if(wechatMarkdown&&pair.Key=="公众号成稿")
   Act(tabs,"Markdown").Click+=(s,e)=>EditMarkdown(job,demo);
- if(compact&&pair.Key=="结构图")
+ if(compact&&(pair.Key=="图文卡"||pair.Key=="结构图"&&!pages.ContainsKey("图文卡")))
   Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  }
  if(!compact&&job.Post!=null&&PublicationMode(job)){
@@ -498,8 +499,12 @@ partial class Studio{
  }
 
  void EditMarkdown(Job job,bool demo){
+  if(!FlushCards())return;
   var images=new Dictionary<string,BitmapImage>(StringComparer.OrdinalIgnoreCase);
-  string saved=Markdown.InitialText(job,(name,bytes)=>images[name]=ReadPicture(bytes));
+  string saved;
+  try{saved=Markdown.InitialText(job,(name,bytes)=>images[name]=ReadPicture(bytes));}
+  catch(Exception error){Error("无法加载成稿配图。\n"+error.Message);return;}
+  int cards=images.Keys.Count(name=>name.StartsWith("图文卡-",StringComparison.Ordinal));
   var window=new Window{Title=job.Medium=="微信公众号"?"拾言 · 公众号 Markdown 编辑":"拾言 · Markdown 编辑",Owner=w,WindowStartupLocation=WindowStartupLocation.CenterOwner,
    Width=Math.Min(1100,SystemParameters.WorkArea.Width),Height=Math.Min(760,SystemParameters.WorkArea.Height),
    MinWidth=640,MinHeight=420,Background=Paint("#F7F9F5"),FontFamily=w.FontFamily,Resources=w.Resources};
@@ -516,9 +521,9 @@ partial class Studio{
   System.Windows.Automation.AutomationProperties.SetName(source,"Markdown 源文");
   var preview=new RichTextBox{IsReadOnly=true,IsDocumentEnabled=true,BorderThickness=new Thickness(0),
    VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Brushes.White};
-  System.Windows.Automation.AutomationProperties.SetName(preview,"实时预览");
+  System.Windows.Automation.AutomationProperties.SetName(preview,"成稿预览");
   AddMarkdownPane(grid,0,"Markdown 源文",source);
-  AddMarkdownPane(grid,2,"实时预览",preview);
+  AddMarkdownPane(grid,2,"成稿预览",preview);
   var splitter=new GridSplitter{Width=12,HorizontalAlignment=HorizontalAlignment.Stretch,
    Background=Brushes.Transparent,ResizeDirection=GridResizeDirection.Columns,ResizeBehavior=GridResizeBehavior.PreviousAndNext};
   Grid.SetColumn(splitter,1);grid.Children.Add(splitter);
@@ -528,12 +533,12 @@ partial class Studio{
   DockPanel.SetDock(buttons,Dock.Right);footer.Children.Add(buttons);
   var close=Act(buttons,"关闭");
   var save=Act(buttons,demo?"应用到示例":"保存修改",true);
-  var status=new TextBlock{Text="编辑现有的图片引用可以移动配图。",Foreground=Paint("#426359"),
+  var status=new TextBlock{Text=cards==0?"编辑图片引用可以移动配图。":"移动图片引用可调整图文卡位置，未插入的卡片显示在文末。",Foreground=Paint("#426359"),
    VerticalAlignment=VerticalAlignment.Center,TextWrapping=TextWrapping.Wrap};
   footer.Children.Add(status);
   Action render=()=>{
    double offset=preview.VerticalOffset;
-   preview.Document=MarkdownPreview(source.Text,images);
+   preview.Document=MarkdownPreview(Markdown.WithCardImages(source.Text,cards),images);
    preview.ScrollToVerticalOffset(offset);
   };
   var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(180)};

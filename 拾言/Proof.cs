@@ -145,8 +145,22 @@ partial class Studio{
  researchTabs.News="公开来源";
  View(researchTabs,true);
  Require(F<WrapPanel>("Tabs").Children.OfType<Button>().Select(b=>(string)b.Content)
-  .SequenceEqual(new[]{"结构图","Markdown 编辑","原文","带回编辑"}),"completed online research tabs");
+  .SequenceEqual(new[]{"结构图","图文卡","Markdown 编辑","原文","带回编辑"}),"completed online research tabs");
  Require(!B("Design").IsVisible&&!B("Publish").IsVisible,"completed online research shortcuts");
+ ChoosePage("图文卡");
+ Require(F<Grid>("CardArea").IsVisible,"research card editor opens");
+ researchTabs.Designs=Posters.For(researchTabs);
+ researchTabs.Designs[0].Items[2].Text="编辑后成品";
+ var cardAssets=new Dictionary<string,byte[]>();
+ string markdown=Markdown.InitialText(researchTabs,(name,bytes)=>cardAssets.Add(name,bytes));
+ string firstCard=Flow.CardFileName(0);
+ Require(markdown.Contains("]("+firstCard+")")&&cardAssets[firstCard].SequenceEqual(Posters.Render(researchTabs.Designs[0])),
+  "Markdown uses edited poster pixels");
+ string positioned=Markdown.WithCardImages("![]("+firstCard+")\n\n正文",researchTabs.Designs.Count);
+ Require(positioned.IndexOf(firstCard,StringComparison.Ordinal)==positioned.LastIndexOf(firstCard,StringComparison.Ordinal),"Markdown does not duplicate positioned cards");
+ var researchExport=Flow.Export(researchTabs);
+ Require(File.ReadAllText(Path.Combine(researchExport,"文章.md")).Contains("]("+firstCard+")")&&
+  File.ReadAllBytes(Path.Combine(researchExport,firstCard)).SequenceEqual(cardAssets[firstCard]),"Markdown and PNG export agree");
  researchTabs.Done=false;
  View(researchTabs,true);
  Require(F<WrapPanel>("Tabs").Children.OfType<Button>().Any(b=>(string)b.Content=="继续"),"unfinished research can resume");
