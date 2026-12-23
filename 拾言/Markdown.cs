@@ -14,8 +14,14 @@ namespace Shiyan
         internal static readonly Regex Bullet=new Regex(@"^([ \t]*)([-+*]|\d+[.)])[ \t]+(.+)$");
         internal static readonly Regex InlineFormat=new Regex(@"(\*\*|__)(.+?)\1|(?<!\*)\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\((https?://[^\s()]+)\)|<(https?://[^\s<>]+)>");
 
+        internal static bool EditsResearchArticle(Job job)
+        {
+            return job.Post==null&&job.Research&&!string.IsNullOrWhiteSpace(job.Article);
+        }
+
         internal static string InitialText(Job job,Action<string,byte[]> addImage)
         {
+            if(EditsResearchArticle(job))return job.EditedMarkdown??job.Article;
             if(job.Post==null){
                 string body=Flow.SummaryExportBody(job,addImage);
                 return job.EditedMarkdown??job.SummaryDocument(body);

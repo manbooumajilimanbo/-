@@ -14,7 +14,7 @@ using System.Web.Script.Serialization;
 using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Shiyan {
 public class Prefs { public string Model="deepseek-flash", Key=""; public bool Remember=true; }
-public class Job {
+public partial class Job {
  public string Id=DateTime.Now.ToString("yyyyMMddHHmmssfff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6),Title="",Raw="",Clean="",Points="",Summary="",Tables="",News="",Article="",Prompt="",Topic="",Angle="",Medium="对话纪要",Original="",Request="",Recall="",MapTitle="",Query="";
  public List<string> Cleaned=new List<string>(),Paths=new List<string>();public int AudioOffset;
  public List<List<MeetingPoint>> PointBatches=new List<List<MeetingPoint>>();
@@ -55,9 +55,9 @@ public class Job {
  return string.Join("\n\n",HotspotReports.Select(report=>report.Render(true)));
  }
  public string Report(){return Report(ClearPointReferences(Summary));}
- internal string Report(string summary){
+ internal string Report(string summary,string article=null){
  var b=new StringBuilder("# "+Title);
- foreach(var p in new[]{new[]{ "分层总结",summary},new[]{"要点清单",PointsDocument()},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",Article},new[]{"热点来源",News},new[]{"热点追踪",HotspotsDocument()},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
+ foreach(var p in new[]{new[]{ "分层总结",summary},new[]{"要点清单",PointsDocument()},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",article??Article},new[]{"热点来源",News},new[]{"热点追踪",HotspotsDocument()},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
  return b.ToString();
  }
 }
@@ -124,7 +124,7 @@ static class Local{
  public static string S(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v!=null?v.ToString().Trim():"";}
  public static IEnumerable<D> Rows(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v is System.Collections.IEnumerable?((System.Collections.IEnumerable)v).OfType<D>():Enumerable.Empty<D>();}
 }
-class Deep : IDisposable{
+partial class Deep : IDisposable{
  readonly HttpClient client;
  readonly Prefs config;
  readonly CancellationToken token;

@@ -42,6 +42,11 @@ partial class Studio{
  dlg.Content=new ScrollViewer{Content=pane,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
  return dlg;
  }
+ Window Modal(string title,StackPanel pane,int width){
+  var dialog=ToolWindow(title,pane,width);
+  dialog.ShowInTaskbar=false;
+  return dialog;
+ }
  TextBlock Caption(StackPanel p,string t){var l=new TextBlock{Text=t,Foreground=Paint("#426359"),Margin=new Thickness(0,10,0,6),TextWrapping=TextWrapping.Wrap,FontSize=13,LineHeight=21};p.Children.Add(l);return l;}
  TextBox Edit(StackPanel p,string value,int height=37){
  var box=new TextBox{Text=value,Height=height,Background=Brushes.White,Padding=new Thickness(9,6,9,5),AcceptsReturn=height>50,BorderThickness=new Thickness(1),BorderBrush=Paint("#D6E1D9"),TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
@@ -146,6 +151,8 @@ partial class Studio{
  string selected;
  Job selectedWeChat;
  void View(Job job,bool demo){
+ if(!LeaveCards())return;
+ if(!exporting&&job!=current)Show("ExportBar",false);
  if(current!=job)Box("Revision").Clear();
  current=job;example=demo;Base(false);
  Show("RevisePanel",false);
@@ -159,13 +166,17 @@ partial class Studio{
   string digest=job.Medium=="微信公众号"&&post.Digest!=""?"**摘要**　"+post.Digest+"\n\n":"";
   pages.Add(kind,"# "+post.Title+"\n\n"+digest+post.Body);
   if(job.Medium=="微信公众号"||job.Medium=="小红书图文")pages.Add("发布配图",post.Title);
+  if(Posters.Has(job))pages.Add("图文卡",Posters.CopyText(job));
   if(job.Search)pages.Add("热点素材",(job.News+"\n\n"+job.HotspotsDocument()).Trim());
  }else{
  pages.Add("总结",job.Summary);pages.Add("要点",job.Points);
  if(job.Nodes.Count>0){
  pages.Add("结构图",job.MapTitle+"\n"+string.Join("\n",job.Nodes.Select(t=>t[0]+"："+t[1]))+"\n\n"+job.Prompt);
- pages.Add("图文卡",string.Join("\n\n",job.Cards.Select(k=>k[0]+"\n"+k[1])));}
+ }
+ if(Posters.Has(job))pages.Add("图文卡",Posters.CopyText(job));
+ if(job.Research&&!string.IsNullOrWhiteSpace(job.Tables))pages.Add("表格",job.Tables);
  pages.Add("文章",job.Article);pages.Add("热点",job.News);
+ if(job.Research)pages.Add("文稿",job.Clean);
  }
  pages.Add("原文",job.Raw);
  if(pages.Values.All(string.IsNullOrEmpty))pages.Add("进度","录音未转写完毕。请保持原音频文件路径不变，再点击继续。");
@@ -173,7 +184,9 @@ partial class Studio{
  Button first=null;
  foreach(var entry in pages.Where(kv=>!string.IsNullOrEmpty(kv.Value))){
  var pair=entry;var btn=Act(tabs,pair.Key);btn.Padding=new Thickness(10,7,10,7);
- btn.Click+=(s,e)=>{foreach(Button other in tabs.Children){other.Background=Brushes.Transparent;other.Foreground=Paint("#395E53");}
+ btn.Click+=(s,e)=>{if(pair.Key=="图文卡"&&commitCards!=null)return;
+ if(!LeaveCards())return;
+ foreach(Button other in tabs.Children){other.Background=Brushes.Transparent;other.Foreground=Paint("#395E53");}
  btn.Background=Paint("#D9EFE4");btn.Foreground=Paint("#065C41");Page(job,pair.Key,pair.Value);};
  if(first==null)first=btn;
  if(wechatMarkdown&&pair.Key=="公众号成稿")
@@ -184,7 +197,7 @@ partial class Studio{
   if(!demo&&job.EditedMarkdown==null&&job.Medium=="微信公众号"&&ArticlePhotos.NeedsPictures(job.Post))
    Act(tabs,"补齐配图").Click+=async(s,e)=>await RevisePublication(true);
  }
- if(!wechatMarkdown&&job.Done&&(job.Post!=null||!string.IsNullOrWhiteSpace(job.Summary)))
+ if(!wechatMarkdown&&job.Done&&(job.Post!=null||Markdown.EditsResearchArticle(job)||!string.IsNullOrWhiteSpace(job.Summary)))
   Act(tabs,"Markdown 编辑").Click+=(s,e)=>EditMarkdown(job,demo);
  if(!job.Done)Act(tabs,"继续").Click+=async(s,e)=>await Go(job);
  if(job.Post==null&&job.Notes!=null&&job.Notes.Topics.Count>0){
@@ -639,11 +652,12 @@ partial class Studio{
  }
  var r=F<RichTextBox>("Reader");r.IsDocumentEnabled=pointsPage;
  var p=F<StackPanel>("Images");p.Children.Clear();
- bool picture=kind=="结构图"||kind=="图文卡"||kind=="发布配图";
+ if(kind=="图文卡"){Show("Reader",false);Show("ContentScroll",false);Design(j,example);return;}
+ bool picture=kind=="表格"||kind=="结构图"||kind=="发布配图";
  Show("Reader",!picture);Show("ContentScroll",picture);
  if(picture){
  foreach(byte[] data in Flow.Pictures(j,kind)){
- p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="图文卡"||(kind=="发布配图"&&j.Medium=="小红书图文")?480:1500,Margin=new Thickness(0,5,0,10)});}
+ p.Children.Add(new Image{Source=ReadPicture(data),Stretch=Stretch.Uniform,MaxWidth=kind=="发布配图"&&j.Medium=="小红书图文"?480:1500,Margin=new Thickness(0,5,0,10)});}
  if(kind=="发布配图"&&j.Medium=="微信公众号"){
   if(!string.IsNullOrWhiteSpace(j.Post.PhotoStatus))Caption(p,j.Post.PhotoStatus);
   foreach(var photo in j.Post.Photos)AddArticlePhoto(p,photo);
@@ -653,7 +667,9 @@ partial class Studio{
  F<ScrollViewer>("ContentScroll").ScrollToTop();return;
  }
  var doc=new FlowDocument{FontFamily=w.FontFamily,FontSize=15,PagePadding=new Thickness(16,8,16,15),Foreground=Paint("#29433C")};
- if(j.EditedMarkdown!=null&&(kind=="总结"||kind=="公众号成稿"||kind=="小红书发布稿"||kind=="知乎长文")){
+ bool editedPage=Markdown.EditsResearchArticle(j)?kind=="文章":
+  kind=="总结"||kind=="公众号成稿"||kind=="小红书发布稿"||kind=="知乎长文";
+ if(j.EditedMarkdown!=null&&editedPage){
   var assets=new Dictionary<string,BitmapImage>(StringComparer.OrdinalIgnoreCase);
   selected=Markdown.InitialText(j,(name,bytes)=>assets[name]=ReadPicture(bytes));
   r.IsDocumentEnabled=true;

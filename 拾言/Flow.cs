@@ -11,6 +11,7 @@ using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Shiyan {
 static class Flow{
  public static async Task Run(Job j,Deep api,Action<int,string> status,CancellationToken ct){
+ if(j.Research){await Researcher.Run(j,api,status,ct);return;}
  Action save=()=>{ct.ThrowIfCancellationRequested(); Local.SaveMeeting(j);};
  if(j.Raw=="")j.Raw=j.Original;
  for(int ix=j.Clips.Count;ix<j.Paths.Count;ix++){
@@ -129,10 +130,11 @@ static class Flow{
  public static List<byte[]> Pictures(Job j,string type){
  if(type=="发布配图"&&j.Post!=null){
   if(j.Medium=="微信公众号")return new List<byte[]>{Visuals.PublicationCover(j.Post)};
+  if(j.Medium=="小红书图文"&&j.Designs.Count>0)return Posters.For(j).Select(Posters.Render).ToList();
   return j.Post.Cards.Select(card=>Visuals.RedCard(card,j.RedTheme)).ToList();
  }
  if(type=="结构图")return Visuals.Map(j.MapTitle,j.Nodes);
- return j.Cards.Select((c,i)=>Visuals.Card(j.MapTitle,c[0],c[1],i+1,j.Cards.Count)).ToList();
+ return Posters.For(j).Select(Posters.Render).ToList();
  }
  internal static List<byte[]> TopicPictures(Job job,MeetingTopic topic){
   if(job.Notes.TopicUsesTable(topic,job.MeetingPoints))
@@ -143,25 +145,6 @@ static class Flow{
   string name=job.EditedMarkdown==null?job.Title:Markdown.Title(job.EditedMarkdown,job.Title);
   string title=Regex.Replace(Local.Cut(name,60),@"[\\/:*?""<>|\x00-\x1F]","_").Trim().TrimEnd('.',' ');
   return title==""?"对话整理":title;
- }
- public static string Export(Job j){
-  string dir=Local.At("导出/"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+Local.Cut(ExportTitle(j),26).TrimEnd('.',' '));
-  WriteExport(j,dir);
-  return dir;
- }
- internal static void ExportArchive(Job job,string destination,bool overwrite){
-  string id=Guid.NewGuid().ToString("N");
-  string staging=Path.Combine(Path.GetTempPath(),"Shiyan-"+id);
-  string archive=Path.Combine(Path.GetDirectoryName(destination),".shiyan-"+id+".tmp");
-  try{
-   WriteExport(job,staging);
-   ZipFile.CreateFromDirectory(staging,archive,CompressionLevel.Optimal,false,Encoding.UTF8);
-   if(overwrite&&File.Exists(destination))File.Replace(archive,destination,null);
-   else File.Move(archive,destination);
-  }finally{
-   try{if(File.Exists(archive))File.Delete(archive);}catch(IOException){}catch(UnauthorizedAccessException){}
-   try{if(Directory.Exists(staging))Directory.Delete(staging,true);}catch(IOException){}catch(UnauthorizedAccessException){}
-  }
  }
  internal static string SummaryExportBody(Job j,Action<string,byte[]> accept){
  string summary=Job.ClearPointReferences(j.Summary);
@@ -177,7 +160,7 @@ static class Flow{
  });
  return summary;
  }
- static void WriteExport(Job j,string dir){
+ static void WriteExport(Job j,string dir,Action<string> status,List<string> errors){
  Directory.CreateDirectory(dir);
  Action<string,string> write=(name,text)=>{if(!string.IsNullOrEmpty(text))File.WriteAllText(Path.Combine(dir,name),text,Encoding.UTF8);};
  if(j.Post!=null){
@@ -201,18 +184,71 @@ static class Flow{
    File.WriteAllBytes(Path.Combine(dir,"公众号封面.png"),Visuals.PublicationCover(post));
   }else if(j.Medium=="小红书图文"){
    write("小红书发布文案.txt",j.EditedMarkdown==null?post.Title+"\n\n"+post.Body:Markdown.PlainText(j.EditedMarkdown));
-   for(int i=0;i<post.Cards.Count;i++)
-    File.WriteAllBytes(Path.Combine(dir,"小红书图文-"+(i+1).ToString("00")+".png"),Visuals.RedCard(post.Cards[i],j.RedTheme));
+   SaveFigures("小红书图文",()=>Pictures(j,"发布配图"),dir,status,errors);
   }else write("知乎长文.md",j.EditedMarkdown??"# "+post.Title+"\n\n"+post.Body);
   if(j.Search)write("热点来源.md",(j.News+"\n"+j.HotspotsDocument()).Trim());
   return;
  }
  string summary=SummaryExportBody(j,(name,image)=>File.WriteAllBytes(Path.Combine(dir,name),image));
- string summaryFile=j.EditedMarkdown??j.SummaryDocument(summary);
- if(j.EditedMarkdown!=null)summary=Markdown.WithoutTitle(j.EditedMarkdown);
- write("完整报告.md",j.Report(summary));write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);write("文章.md",j.Article);write("要点.md",j.PointsDocument());write("分层总结.md",summaryFile);write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
- if(j.Nodes.Count>0)foreach(string type in new[]{"结构图","图文卡"}){
- int n=0;foreach(var image in Pictures(j,type))File.WriteAllBytes(Path.Combine(dir,type+"-"+(++n).ToString("00")+".png"),image);}
+ bool articleEdit=Markdown.EditsResearchArticle(j);
+ string summaryFile=articleEdit?j.SummaryDocument(summary):j.EditedMarkdown??j.SummaryDocument(summary);
+ if(j.EditedMarkdown!=null&&!articleEdit)summary=Markdown.WithoutTitle(j.EditedMarkdown);
+ write("完整报告.md",j.Report(summary,articleEdit?j.EditedMarkdown:null));
+ write("原始对话.txt",j.Raw);write("清洗文稿.txt",j.Clean);
+ write("文章.md",articleEdit?j.EditedMarkdown??j.Article:j.Article);write("要点.md",j.PointsDocument());
+ write("分层总结.md",summaryFile);write("热点来源.md",j.News);write("热点追踪.md",j.HotspotsDocument());
+ if(j.Research)write("表格.md",j.Tables);
+ if(j.Nodes.Count>0)SaveFigures("结构图",()=>Pictures(j,"结构图"),dir,status,errors);
+ if(j.Research&&!string.IsNullOrWhiteSpace(j.Tables))SaveFigures("表格",()=>Visuals.Tables(j.Tables),dir,status,errors);
+ write("图文卡文案.txt",Posters.CopyText(j));
+ var cards=Posters.For(j);
+ for(int i=0;i<cards.Count;i++){
+  status("正在导出图文卡  "+(i+1)+" / "+cards.Count);
+  try{File.WriteAllBytes(Path.Combine(dir,"图文卡-"+(i+1).ToString("00")+".png"),Posters.Render(cards[i]));}
+  catch(Exception ex){errors.Add("第 "+(i+1)+" 张图文卡未导出，"+ex.Message);}
+ }
+ }
+ static void SaveFigures(string title,Func<List<byte[]>> render,string dir,Action<string> status,List<string> errors){
+  status("正在生成"+title+"…");
+  try{
+   int index=0;
+   foreach(var image in render())File.WriteAllBytes(Path.Combine(dir,title+"-"+(++index).ToString("00")+".png"),image);
+   if(index==0)errors.Add(title+"未能转换成图片，请查看完整报告。");
+  }catch(Exception ex){errors.Add(title+"未生成图片，"+ex.Message);}
+ }
+ public class ExportResult{
+  public string DirectoryPath,ZipPath,Warning="";
+ }
+ public static string Export(Job j){return ExportFiles(j,null).DirectoryPath;}
+ public static ExportResult ExportFiles(Job j,IProgress<string> progress,string destination=null,bool overwrite=false){
+  string root=Local.At("导出");Directory.CreateDirectory(root);
+  string title=Local.Cut(ExportTitle(j),26).TrimEnd('.',' ');
+  string stem=DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+" "+title;
+  string dir=Path.Combine(root,stem);int suffix=2;
+  while(Directory.Exists(dir)||File.Exists(dir)||File.Exists(dir+".zip"))dir=Path.Combine(root,stem+" ("+(suffix++)+")");
+  string stage=Path.Combine(root,".导出-"+Guid.NewGuid().ToString("N")+".tmp");
+  string zipPath=destination??dir+".zip";
+  string zipStage=Path.Combine(Path.GetDirectoryName(zipPath),".拾言-"+Guid.NewGuid().ToString("N")+".tmp");
+  var outcome=new ExportResult{DirectoryPath=dir};
+  var errors=new List<string>();
+  Action<string> status=message=>{if(progress!=null)progress.Report(message);};
+  try{
+   WriteExport(j,stage,status,errors);
+   if(errors.Count>0)File.WriteAllText(Path.Combine(stage,"导出提示.txt"),string.Join(Environment.NewLine,errors),Encoding.UTF8);
+   Directory.Move(stage,dir);
+   status("文件已保存，正在打包 ZIP…");
+   try{
+    ZipFile.CreateFromDirectory(dir,zipStage,CompressionLevel.Optimal,false,Encoding.UTF8);
+    if(overwrite&&File.Exists(zipPath))File.Replace(zipStage,zipPath,null);
+    else File.Move(zipStage,zipPath);
+    outcome.ZipPath=zipPath;
+   }catch(Exception ex){errors.Add("文件夹已保留，ZIP 打包失败，"+ex.Message);}
+   outcome.Warning=string.Join("\n",errors);
+   return outcome;
+  }finally{
+   try{if(Directory.Exists(stage))Directory.Delete(stage,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+   try{if(File.Exists(zipStage))File.Delete(zipStage);}catch(IOException){}catch(UnauthorizedAccessException){}
+  }
  }
 }
 }

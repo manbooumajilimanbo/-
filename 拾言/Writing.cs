@@ -282,12 +282,13 @@ namespace Shiyan
         {
             ct.ThrowIfCancellationRequested();
             if (report == null) report = delegate {};
-            if(target<=0)target=3000;
-            target=Math.Max(1000,Math.Min(target,12000));
+            bool red=(medium??"").Contains("小红书");
+            if(target<=0)target=red?700:3000;
+            target=Math.Max(100,Math.Min(target,12000));
             bool wechat=medium=="微信公众号";
             bool hasTopic=!string.IsNullOrWhiteSpace(topic);
             bool minutes=wechat&&!hasTopic;
-            string style=wechat?(minutes?WeChatMinutesStyle:WeChatStyle):ZhihuStyle;
+            string style=wechat?(minutes?WeChatMinutesStyle:WeChatStyle):red?"小红书图文。写短标题、短段落和相关话题，方便逐页做图。":ZhihuStyle;
             string subject=hasTopic?topic:minutes?"本次会议纪要":"从材料选择最有价值的一个具体问题";
             var links = new List<string>();
             string reference = IndexNews(news,links);
@@ -309,10 +310,10 @@ namespace Shiyan
             }
             else if (target <= 2400) {
                 report("正在撰写"+medium+"，目标 "+target+" 字");
-                string request = "写一篇完整文章。用 # 标题 开头，正文约 " + target + " 个汉字（不计标点），不省略任何部分。";
+                string request = "写一篇完整文章。用 # 标题 开头，正文约 " + target + " 个汉字，绝对不能超过此上限（不计标题、来源、标点），不省略任何部分。";
                 article = Unique(await ask(request).ConfigureAwait(false), seen);
                 int n = Size(article);
-                if (n<target*.88 || n>target*1.18) {
+                if (n<target*.88 || n>target) {
                     report("初稿 "+n+" 字，正在调整篇幅");
                     string draft = await ask(request+"\n原稿正文为 "+n+" 字。请保留事实，调整内容和长度，输出修订后的全稿。\n"+article).ConfigureAwait(false);
                     draft = Unique(draft,new HashSet<string>());
@@ -358,6 +359,28 @@ namespace Shiyan
                     count+=Size(extra);
                 }
                 article="# "+title+"\n\n"+string.Join("\n\n",parts);
+            }
+            if(!minutes&&Size(article)>target){
+                report("正在将正文压缩到 "+target+" 字以内");
+                if(target<=3600){
+                    var shorter=await deep(Policy,"请压缩到 "+(int)(target*.92)+" 字，保留完整结论和原引用序号，禁止增加事实。只输出以 # 标题 开头的完整文章。\n"+article);
+                    if(Size(shorter)>0 && Size(shorter)<Size(article))article=Clean(shorter);
+                } else {
+                    var sections=Regex.Split(article,@"(?m)(?=^## )");
+                    int full=Size(article);
+                    for(int i=0;i<sections.Length;i++) {
+                        ct.ThrowIfCancellationRequested();
+                        int allot=(int)((double)Size(sections[i])*target/full);
+                        if(allot<1)continue;
+                        if(i==sections.Length-1 && Size(sections[i])>allot){
+                            var ending=await deep(Policy,"将末节压缩至 "+allot+" 字以内，保留结论、小标题和引用序号，禁止增加事实。\n"+sections[i]);
+                            if(Size(ending)>0&&Size(ending)<Size(sections[i]))sections[i]=ending;
+                        }
+                        sections[i]=Researcher.MaxLength(sections[i],allot);
+                    }
+                    article=string.Join("\n\n",sections);
+                }
+                article=Researcher.MaxLength(article,target);
             }
             int actual=Size(article);
             if(actual==0) throw new InvalidOperationException("未收到有效文章，请重试。");
