@@ -14,17 +14,50 @@ using System.Web.Script.Serialization;
 using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Shiyan {
 public class Prefs { public string Model="deepseek-flash", Key=""; public bool Remember=true; }
-public class Job {
+public partial class Job {
  public string Id=DateTime.Now.ToString("yyyyMMddHHmmssfff")+"-"+Guid.NewGuid().ToString("N").Substring(0,6),Title="",Raw="",Clean="",Points="",Summary="",Tables="",News="",Article="",Prompt="",Topic="",Angle="",Medium="对话纪要",Original="",Request="",Recall="",MapTitle="",Query="";
- public List<string> Cleaned=new List<string>(),Extracted=new List<string>(),Paths=new List<string>();public int AudioOffset;
+ public List<string> Cleaned=new List<string>(),Paths=new List<string>();public int AudioOffset;
+ public List<List<MeetingPoint>> PointBatches=new List<List<MeetingPoint>>();
+ public List<MeetingPoint> MeetingPoints=new List<MeetingPoint>();
+ public MeetingNotes Notes;
+ public PublishedPost Post;
+ public string EditedMarkdown;
+ public string RedTheme="暖杏杂志";
+ public List<string> PublishTopics=new List<string>();
+ public bool FindPhotos=true;
+
+ internal List<string> WritingTopics(){
+  var redact=MeetingNotes.Anonymizer(MeetingPoints);
+  return (Notes==null?Enumerable.Empty<string>():Notes.Topics.Select(topic=>topic.Title))
+   .Concat(MeetingPoints.Select(point=>point.Text)).Concat(PublishTopics)
+   .Select(value=>Local.Cut(redact(value),100)).Where(value=>!string.IsNullOrWhiteSpace(value))
+   .Distinct().ToList();
+ }
+ public List<HotspotReport> HotspotReports=new List<HotspotReport>();
+ public List<HotspotTopic> HotspotTopics=new List<HotspotTopic>();
  public int Target=2000;
  public bool UseHistory, Search, Done;
  public List<string[]> Nodes=new List<string[]>(),Cards=new List<string[]>();
  public List<string> Clips=new List<string>();
  public string Brief {get{return "主题："+Topic+"。关注角度："+Angle+"。用户要求："+Request;}}
- public string Report(){
+ public string PointsDocument(bool includeEvidence=true){
+ if(Notes!=null)return Notes.RenderPoints(MeetingPoints,includeEvidence);
+ var body=Regex.Replace(Points,@"(?m)^([^\S\r\n]*[-*][^\S\r\n]+)\*\*要点 [0-9]+ · [^*\r\n]+\*\*[^\S\r\n]*","$1");
+ return includeEvidence?body:Regex.Replace(body,@"(?m)^[^\S\r\n]+[-*] 原文：[^\r\n]*\r?\n?","");
+ }
+ internal static string ClearPointReferences(string text){return Regex.Replace(text,@"　原文见要点 [0-9]+(?=\r?$)","",RegexOptions.Multiline);}
+ public string SummaryDocument(){return SummaryDocument(ClearPointReferences(Summary));}
+ internal string SummaryDocument(string body){
+ if(body==""||Notes==null||string.IsNullOrEmpty(Notes.Title))return body;
+ return "# "+Notes.Title+"\n\n"+body;
+ }
+ internal string HotspotsDocument(){
+ return string.Join("\n\n",HotspotReports.Select(report=>report.Render(true)));
+ }
+ public string Report(){return Report(ClearPointReferences(Summary));}
+ internal string Report(string summary,string article=null){
  var b=new StringBuilder("# "+Title);
- foreach(var p in new[]{new[]{ "分层总结",Summary},new[]{"结构化表格",Tables},new[]{"要点清单",Points},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",Article},new[]{"热点来源",News},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
+ foreach(var p in new[]{new[]{ "分层总结",summary},new[]{"要点清单",PointsDocument()},new[]{"结构图 · "+MapTitle,string.Join("\n",Nodes.Select(v=>"- "+v[0]+"："+v[1]))},new[]{"图文选题",Prompt},new[]{"发布文稿",article??Article},new[]{"热点来源",News},new[]{"热点追踪",HotspotsDocument()},new[]{"清洗文稿",Clean}})if(p[1].Length>0)b.Append("\n\n## "+p[0]+"\n\n"+p[1]);
  return b.ToString();
  }
 }
@@ -42,6 +75,29 @@ static class Local{
  try{File.WriteAllBytes(tmp,bytes);if(File.Exists(path)){
  try{File.Replace(tmp,path,null);}catch(IOException){File.Copy(tmp,path,true);}
  }else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}
+ }
+ static readonly object MeetingWrites=new object();
+
+ public static void SaveMeeting(Job job){
+  lock(MeetingWrites){
+   var path=Place(job);
+   if(File.Exists(path)){
+    var saved=Read<Job>(path);
+    job.HotspotTopics=saved.HotspotTopics;
+    job.HotspotReports=saved.HotspotReports;
+   }
+   Write(path,job);
+  }
+ }
+ public static void SaveHotspots(Job job,List<HotspotTopic> topics,List<HotspotReport> reports){
+  lock(MeetingWrites){
+   var path=Place(job);
+   if(!File.Exists(path))throw new IOException("这条会议记录已关闭或删除。");
+   var saved=Read<Job>(path);
+   if(topics!=null)saved.HotspotTopics=topics;
+   if(reports!=null)saved.HotspotReports=reports;
+   Write(path,saved);
+  }
  }
  public static T Read<T>(string path){return Json().Deserialize<T>(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser)));}
  public static IEnumerable<Job> History(){
@@ -68,7 +124,7 @@ static class Local{
  public static string S(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v!=null?v.ToString().Trim():"";}
  public static IEnumerable<D> Rows(D d,string k){object v;return d!=null&&d.TryGetValue(k,out v)&&v is System.Collections.IEnumerable?((System.Collections.IEnumerable)v).OfType<D>():Enumerable.Empty<D>();}
 }
-class Deep : IDisposable{
+partial class Deep : IDisposable{
  readonly HttpClient client;
  readonly Prefs config;
  readonly CancellationToken token;
@@ -102,6 +158,25 @@ class Deep : IDisposable{
  }}catch(TaskCanceledException){token.ThrowIfCancellationRequested();throw new IOException("DeepSeek 响应超时，请稍后继续。");}
  catch(HttpRequestException){throw new IOException("无法连接 DeepSeek，请检查网络后重试。");}
  }}}
+ public async Task<byte[]> Speak(string text){
+  var data=Local.Json().Serialize(new{text=text,voice_id="stella",format="pcm",filter_markdown=false});
+  try{
+   using(var body=new StringContent(data,Encoding.UTF8,"application/json"))
+   using(var response=await client.PostAsync("v1/tools/tts",body,token).ConfigureAwait(false)){
+    if(!response.IsSuccessStatusCode){
+     int status=(int)response.StatusCode;
+     string reason=status==401?"请核对 API 密钥。":status==402?"请检查 DeepSeek 余额。":
+      status==403||status==404?"请确认此账号可以使用语音合成。":"请稍后重试。";
+     throw new IOException("DeepSeek 语音合成 · "+status+"  "+reason);
+    }
+    var type=response.Content.Headers.ContentType;
+    if(type!=null&&type.MediaType.IndexOf("json",StringComparison.OrdinalIgnoreCase)>=0)
+     throw new IOException("语音接口没有返回音频。");
+    return await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+   }
+  }catch(TaskCanceledException){token.ThrowIfCancellationRequested();throw new IOException("语音合成超时，请稍后重试。");}
+  catch(HttpRequestException){throw new IOException("无法连接语音合成服务，请检查网络后重试。");}
+ }
  public async Task Test(){
  var list=await Call("models",null);var names=Local.Rows(list,"data").Select(x=>Local.S(x,"id")).ToList();
  if(names.Count==0)throw new IOException("未能取得模型列表。");
@@ -118,14 +193,27 @@ class Deep : IDisposable{
  return Regex.Replace(text,@"\A\x60{3}(?:markdown|md|json)?\s*|\s*\x60{3}\z","",RegexOptions.IgnoreCase).Trim();
  }
  public async Task<string> Asr(string path){var r=await Call("v1/tools/asr",null,path);if(!r.ContainsKey("text"))throw new IOException("转写服务没有返回文本。");return Local.S(r,"text");}
+ internal async Task<List<HotspotSource>> SearchSources(string query,int count){
+ var result=await Call("v1/tools/search",new{query=query,count=count,need_content=false});
+ var sources=new List<HotspotSource>();
+ foreach(var row in Local.Rows(result,"results")){
+  Uri url;
+  if(!Uri.TryCreate(Local.S(row,"url"),UriKind.Absolute,out url)||
+     (url.Scheme!="https"&&url.Scheme!="http")||url.UserInfo!="")continue;
+  string date=Local.S(row,"date"),excerpt=Local.S(row,"summary");
+  sources.Add(new HotspotSource{Url=url.AbsoluteUri,Title=Local.S(row,"title"),
+   Site=Local.S(row,"site_name"),Date=date==""?Local.S(row,"publish_date"):date,Excerpt=excerpt==""?Local.S(row,"snippet"):excerpt});
+ }
+ return sources;
+ }
  public async Task<string> News(string query){
- var result=await Call("v1/tools/search",new{query=query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),count=6,need_content=false});
+ bool xidian=Hotspots.IsCampusSchedule(query);
+ var sources=xidian?Hotspots.ReferenceSources(await SearchSources(Hotspots.SearchQuery(new HotspotTopic{Query=query,Kind="schedule"}),10),true):
+  await SearchSources(query+" 最新进展 after:"+DateTime.Today.AddDays(-21).ToString("yyyy-MM-dd"),6);
  var b=new StringBuilder();int i=0;
- foreach(var r in Local.Rows(result,"results")){
- var url=Local.S(r,"url");Uri u;
- if(!Uri.TryCreate(url,UriKind.Absolute,out u)||(u.Scheme!="http"&&u.Scheme!="https"))continue;
- b.AppendLine("["+ (++i)+"] "+Local.S(r,"title")+" "+Local.S(r,"publish_date")).AppendLine(url).AppendLine(Local.Cut(Local.S(r,"summary"),520)).AppendLine();}
- return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:"本次未检索到相关来源，请勿杜撰热点。";
+ foreach(var source in sources)
+ b.AppendLine("["+ (++i)+"] "+source.Title+" "+source.Date).AppendLine(source.Url).AppendLine(Local.Cut(source.Excerpt,520)).AppendLine();
+ return i>0?"检索日期 "+DateTime.Today.ToString("yyyy-MM-dd")+" · "+query+"\n\n"+b:(xidian?"未找到对应的西安电子科技大学官方通知。":"本次未检索到相关来源，请勿杜撰热点。");
  }
 }
 }
