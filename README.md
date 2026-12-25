@@ -28,3 +28,6 @@
 [构建与测试](拾言/README.md)　·　[使用说明](拾言/使用说明.txt)　·　[更新记录](拾言/CHANGELOG.md)　·　[MIT 许可证](拾言/LICENSE)
 
 本项目是基于 XDU 大创项目的仓库。拾言源码依照 MIT 许可证发布，第三方组件遵循各自的许可证。
+
+Contributions are welcome!
+
